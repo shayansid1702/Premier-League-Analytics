@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Player Statistics | Premier League Analytics</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="index.html">
+                PREMIER LEAGUE ANALYTICS
+            </a>
+
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="index.html">Dashboard</a>
+                <a class="nav-link" href="fixtures.html">Fixtures</a>
+                <a class="nav-link active" href="players.html">Players</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container my-5">
+
+        <div class="mb-4">
+            <h1>Player Statistics</h1>
+            <p class="text-secondary">
+                Season 2026/27 | Goals, assists, xG and defensive stats
+            </p>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-3">
+                <div class="card dashboard-card">
+                    <div class="card-body">
+                        <p>Players Tracked</p>
+                        <h2 id="total-players">--</h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card dashboard-card">
+                    <div class="card-body">
+                        <p>Top Scorer</p>
+                        <h2 id="top-scorer">--</h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card dashboard-card">
+                    <div class="card-body">
+                        <p>Top Assists</p>
+                        <h2 id="top-assists">--</h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="card dashboard-card">
+                    <div class="card-body">
+                        <p>Highest xG</p>
+                        <h2 id="top-xg">--</h2>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Chart -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h5>Top Goalscorers</h5>
+                <canvas id="playerGoalsChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Leaderboard -->
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <input
+                            type="search"
+                            id="playerSearch"
+                            class="form-control"
+                            placeholder="Search player..."
+                        >
+                    </div>
+
+                    <div class="col-md-4">
+                        <select id="teamFilter" class="form-select">
+                            <option value="">All Teams</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <select id="sortSelect" class="form-select">
+                            <option value="-goals">Sort: Goals</option>
+                            <option value="-assists">Sort: Assists</option>
+                            <option value="-goal_contributions">Sort: Goals + Assists</option>
+                            <option value="-xg">Sort: Expected Goals (xG)</option>
+                            <option value="-minutes">Sort: Minutes</option>
+                            <option value="-goals_per_90">Sort: Goals per 90</option>
+                            <option value="-yellow_cards">Sort: Yellow Cards</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="mb-0">Leaderboard</h4>
+                    <span id="players-status" class="text-secondary">
+                        Loading...
+                    </span>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Player</th>
+                                <th>Team</th>
+                                <th>Apps</th>
+                                <th>Mins</th>
+                                <th>Goals</th>
+                                <th>Assists</th>
+                                <th>G+A</th>
+                                <th>xG</th>
+                                <th>YC</th>
+                                <th>RC</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="players-body"></tbody>
+                    </table>
+                </div>
+
+                <div class="text-center mt-3">
+                    <button
+                        id="load-more"
+                        class="btn btn-outline-dark"
+                        type="button"
+                    >
+                        Load more players
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="config.js"></script>
+    <script src="team-logo.js"></script>
+    <script src="players.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,155 @@
+
+body {
+    background-color: #f4f5f9;
+    font-family: Arial, sans-serif;
+}
+
+.navbar {
+    background-color: #37003c;
+}
+
+.navbar-brand {
+    letter-spacing: 1px;
+}
+
+h1 {
+    color: #37003c;
+    font-weight: 700;
+}
+
+.card {
+    border: none;
+    border-radius: 12px;
+}
+
+thead {
+    background-color: #37003c;
+    color: white;
+}
+
+thead th {
+    background-color: #37003c !important;
+    color: white !important;
+    font-size: 13px;
+}
+
+tbody td {
+    font-size: 14px;
+}
+
+.form-badge {
+    display: inline-block;
+    padding: 5px 7px;
+    margin-right: 3px;
+    border-radius: 5px;
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.form-W {
+    background-color: #198754;
+}
+
+.form-D {
+    background-color: #6c757d;
+}
+
+.form-L {
+    background-color: #dc3545;
+}
+
+
+/* Dashboard KPI Cards */
+
+.dashboard-card {
+    border: none;
+    border-left: 5px solid #37003c;
+    border-radius: 10px;
+    transition: transform 0.2s ease;
+}
+
+.dashboard-card:hover {
+    transform: translateY(-4px);
+}
+
+.dashboard-card p {
+    color: #777;
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+
+.dashboard-card h2 {
+    color: #37003c;
+    font-weight: 700;
+    font-size: 25px;
+}
+
+/* Chart Cards */
+
+.card canvas {
+    max-height: 300px;
+}
+
+.team-link {
+    color: #37003c;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.team-link:hover {
+    color: #6c2673;
+    text-decoration: underline;
+}
+
+.team-logo {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+    margin-right: 10px;
+    vertical-align: middle;
+}
+
+/* Navigation */
+
+.navbar-nav .nav-link {
+    color: rgba(255, 255, 255, 0.72);
+    font-weight: 600;
+}
+
+.navbar-nav .nav-link:hover,
+.navbar-nav .nav-link.active {
+    color: #ffffff;
+}
+
+.navbar-text {
+    color: rgba(255, 255, 255, 0.75) !important;
+}
+
+/* Player tables */
+
+.team-logo-sm {
+    width: 22px;
+    height: 22px;
+    margin-right: 6px;
+}
+
+.team-logo-lg {
+    width: 42px;
+    height: 42px;
+    margin-right: 10px;
+}
+
+.rank {
+    color: #37003c;
+    font-weight: 700;
+}
+
+.table th {
+    white-space: nowrap;
+}
+
+#players-body td,
+#squad-body td {
+    white-space: nowrap;
+}
