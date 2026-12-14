@@ -196,6 +196,9 @@ Notes:
 - The Airflow DAG is created **paused**. Open Airflow, unpause
   `premier_league_pipeline` and trigger it once to populate the database.
 - Airflow runs the pipeline with the repository mounted at `/opt/airflow/repo`.
+- Every host port can be changed in `.env` (`FRONTEND_PORT`, `API_PORT`,
+  `AIRFLOW_PORT`, `MYSQL_PORT`). If the local dev API is already using 8000,
+  stop it first or set `API_PORT=8002` before `docker compose up`.
 
 Stop everything:
 
