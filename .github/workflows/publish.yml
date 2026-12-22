@@ -25,7 +25,7 @@ jobs:
             dockerfile: backend/Dockerfile
           - name: frontend
             context: ./frontend
-            dockerfile: Dockerfile
+            dockerfile: ./frontend/Dockerfile
 
     steps:
       - name: Checkout
