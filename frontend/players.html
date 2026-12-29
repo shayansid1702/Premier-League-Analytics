@@ -5,151 +5,146 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Stats | Premier League Analytics</title>
+    <title>Player Statistics | Premier League Analytics</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
     <link rel="stylesheet" href="style.css">
 </head>
 
-<body>
+<body class="app" data-page="players">
+    <a class="skip-link" href="#main-content">Skip to content</a>
 
-    <header class="site-header">
-        <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
-            <div class="container">
-                <a class="navbar-brand" href="index.html">
-                    <span class="brand-mark" aria-hidden="true">PL</span>
-                    <span>Premier League <span class="brand-accent">Analytics</span></span>
-                </a>
+    <div class="app-shell">
+        <aside id="sidebar" class="sidebar" aria-label="Sidebar"></aside>
+        <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
+        <div class="app-main">
+            <header class="topbar">
                 <button
-                    class="navbar-toggler"
+                    id="sidebarToggle"
+                    class="icon-btn"
                     type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#mainNav"
-                    aria-controls="mainNav"
-                    aria-expanded="false"
-                    aria-label="Toggle navigation"
+                    aria-label="Toggle sidebar"
+                    aria-controls="sidebar"
+                    aria-expanded="true"
                 >
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-
-                <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
-                        <li class="nav-item">
-                            <a class="nav-link" href="index.html">League Table</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="fixtures.html">Fixtures &amp; Results</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link active" aria-current="page" href="players.html">Stats</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-
-    <main class="container page">
-        <div class="page-head">
-            <div>
-                <p class="eyebrow">2026/27 Season</p>
-                <h1 class="page-title">Stats</h1>
-            </div>
-            <p class="page-sub">Pick a stat to see that leaderboard for every player in the league.</p>
-        </div>
-
-        <section class="panel" aria-label="Player statistics">
-            <div class="controls controls-stats">
-                <div class="control search-field">
-                    <label for="playerSearch" class="visually-hidden">Search players by name</label>
-                    <svg
-                        class="search-icon"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <circle cx="11" cy="11" r="7"></circle>
-                        <path d="m20 20-3.5-3.5"></path>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
-                    <input
-                        type="search"
-                        id="playerSearch"
-                        class="form-control"
-                        placeholder="Search players…"
-                        autocomplete="off"
-                    >
-                </div>
-
-                <div class="control">
-                    <label for="teamFilter" class="visually-hidden">Filter by team</label>
-                    <select id="teamFilter" class="form-select">
-                        <option value="">All teams</option>
-                    </select>
-                </div>
-
-                <button
-                    id="sortDir"
-                    class="btn-sort"
-                    type="button"
-                    aria-label="Sort direction: high to low. Click to change."
-                >
-                    <span class="sort-arrow" aria-hidden="true">↓</span>
-                    <span id="sortDirLabel">High to low</span>
                 </button>
-            </div>
+                <span class="topbar-title">Player Statistics</span>
+            </header>
 
-            <div class="stat-tabs-bar">
-                <div class="stat-tabs" role="group" aria-label="Choose which stat to show">
-                    <button class="stat-tab is-active" type="button" data-stat="goals" aria-pressed="true">Goals</button>
-                    <button class="stat-tab" type="button" data-stat="assists" aria-pressed="false">Assists</button>
-                    <button class="stat-tab" type="button" data-stat="yellow_cards" aria-pressed="false">Yellow cards</button>
-                    <button class="stat-tab" type="button" data-stat="red_cards" aria-pressed="false">Red cards</button>
+            <main id="main-content" class="page-content">
+                <div class="page-head">
+                    <div>
+                        <p class="eyebrow">Premier League</p>
+                        <h1 class="page-title">Player Statistics</h1>
+                        <p class="page-subtitle">Goals, assists and disciplinary records for every player in the league.</p>
+                    </div>
                 </div>
-            </div>
 
-            <div class="table-wrap">
-                <table class="stats-table" aria-describedby="players-status">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="col-rank">Rank</th>
-                            <th scope="col" class="col-player">Player</th>
-                            <th scope="col" class="col-team">Team</th>
-                            <th scope="col" class="col-num" id="stat-header">Goals</th>
-                        </tr>
-                    </thead>
-                    <tbody id="players-body">
-                        <tr>
-                            <td colspan="4" class="empty-cell">Loading players…</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                <section class="panel" aria-labelledby="players-title">
+                    <div class="panel-head">
+                        <h2 id="players-title" class="panel-title panel-title-sm">Player Leaderboard</h2>
+                        <span class="status-text">Goals · Assists · Cards</span>
+                    </div>
 
-            <div class="table-foot">
-                <span id="players-status" class="status-text" role="status">Loading…</span>
-                <button id="load-more" class="btn-load" type="button" disabled>Load more players</button>
-            </div>
-        </section>
-    </main>
+                    <div class="controls controls-players">
+                        <div class="control search-field">
+                            <label for="playerSearch" class="visually-hidden">Search players by name</label>
+                            <svg
+                                class="search-icon"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <circle cx="11" cy="11" r="7"></circle>
+                                <path d="m20 20-3.5-3.5"></path>
+                            </svg>
+                            <input
+                                type="search"
+                                id="playerSearch"
+                                class="form-control"
+                                placeholder="Search players…"
+                                autocomplete="off"
+                            >
+                        </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+                        <div class="control">
+                            <label for="teamFilter" class="visually-hidden">Filter by team</label>
+                            <select id="teamFilter" class="form-select">
+                                <option value="">All teams</option>
+                            </select>
+                        </div>
+
+                        <span class="controls-hint">Click a stat heading to sort.</span>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table class="data-table players-table" aria-describedby="players-status">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="col-player" data-sort-col="player" aria-sort="none">
+                                        <button class="sort-btn" type="button" data-sort="player" data-label="Player">
+                                            Player <span class="sort-icon" aria-hidden="true">↕</span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" class="col-team" data-sort-col="team_name" aria-sort="none">
+                                        <button class="sort-btn" type="button" data-sort="team_name" data-label="Team">
+                                            Team <span class="sort-icon" aria-hidden="true">↕</span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" class="col-num" data-sort-col="goals" aria-sort="descending">
+                                        <button class="sort-btn is-active" type="button" data-sort="goals" data-label="Goals">
+                                            Goals <span class="sort-icon" aria-hidden="true">↓</span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" class="col-num" data-sort-col="assists" aria-sort="none">
+                                        <button class="sort-btn" type="button" data-sort="assists" data-label="Assists">
+                                            Assists <span class="sort-icon" aria-hidden="true">↕</span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" class="col-num" data-sort-col="yellow_cards" aria-sort="none">
+                                        <button class="sort-btn" type="button" data-sort="yellow_cards" data-label="Yellow Cards">
+                                            Yellow Cards <span class="sort-icon" aria-hidden="true">↕</span>
+                                        </button>
+                                    </th>
+                                    <th scope="col" class="col-num" data-sort-col="red_cards" aria-sort="none">
+                                        <button class="sort-btn" type="button" data-sort="red_cards" data-label="Red Cards">
+                                            Red Cards <span class="sort-icon" aria-hidden="true">↕</span>
+                                        </button>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="players-body">
+                                <tr>
+                                    <td colspan="6" class="empty-cell">Loading players…</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="table-foot">
+                        <span id="players-status" class="status-text" role="status">Loading…</span>
+                        <div id="pagination" class="pagination" role="navigation" aria-label="Player statistics pagination"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
     <script src="config.js"></script>
     <script src="team-logo.js"></script>
     <script src="common.js"></script>
     <script src="players.js"></script>
-
 </body>
 
 </html>

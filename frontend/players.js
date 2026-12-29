@@ -1,65 +1,54 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
-const PAGE_SIZE = 25;
-const COLUMN_COUNT = 4;
+const PAGE_SIZE = 20;
+const COLUMN_COUNT = 6;
+const CLIENT_SORT_FIELDS = new Set(["player", "team_name"]);
 
-const STAT_LABELS = {
-    goals: "Goals",
-    assists: "Assists",
-    yellow_cards: "Yellow cards",
-    red_cards: "Red cards"
-};
-
-const { escapeHtml, teamLogoHtml, skeletonRows, errorRow } = window.PL;
+const {
+    escapeHtml,
+    teamLogoHtml,
+    skeletonRows,
+    errorRow,
+    paginationHtml
+} = window.PL;
 
 const playersBody = document.getElementById("players-body");
 const playersStatus = document.getElementById("players-status");
-const loadMoreButton = document.getElementById("load-more");
+const paginationEl = document.getElementById("pagination");
+const playersPanel = document.querySelector(".panel");
 
 const searchInput = document.getElementById("playerSearch");
 const teamFilter = document.getElementById("teamFilter");
-const statTabs = [...document.querySelectorAll(".stat-tab")];
-const statHeader = document.getElementById("stat-header");
-const sortDirButton = document.getElementById("sortDir");
-const sortDirLabel = document.getElementById("sortDirLabel");
-const sortArrow = sortDirButton.querySelector(".sort-arrow");
+const sortButtons = [...document.querySelectorAll(".sort-btn")];
 
-let activeStat = "goals";
-let offset = 0;
-let total = 0;
-let loadingMore = false;
+let sortField = "goals";
+let sortDesc = true;
+let currentPage = 1;
+let totalPlayers = 0;
 let requestSeq = 0;
 let searchTimer = null;
-let sortDescending = true;
 
 async function loadTeams() {
     try {
         const response = await fetch(`${API_BASE}/api/teams`);
-
         if (!response.ok) {
-            throw new Error("Failed to fetch teams");
+            throw new Error(`Unable to load teams (${response.status})`);
         }
-
         const data = await response.json();
-
         const options = (data.teams || [])
-            .map(team => `
-                <option value="${escapeHtml(team.team_id)}">${escapeHtml(team.team_name)}</option>
-            `)
+            .map(team => `<option value="${escapeHtml(team.team_id)}">${escapeHtml(team.team_name)}</option>`)
             .join("");
-
         teamFilter.insertAdjacentHTML("beforeend", options);
     } catch (error) {
-        console.error("Teams Error:", error);
+        console.error("Teams Filter Error:", error);
     }
 }
 
-function buildQuery(requestOffset) {
+function buildQuery() {
     const params = new URLSearchParams();
-
-    params.set("sort", `${sortDescending ? "-" : ""}${activeStat}`);
+    params.set("sort", `${sortDesc ? "-" : ""}${sortField}`);
     params.set("limit", PAGE_SIZE);
-    params.set("offset", requestOffset);
+    params.set("offset", (currentPage - 1) * PAGE_SIZE);
 
     if (teamFilter.value) {
         params.set("team_id", teamFilter.value);
@@ -81,29 +70,97 @@ function displayName(player) {
     );
 }
 
-function updateSortDirectionUi() {
-    sortArrow.textContent = sortDescending ? "↓" : "↑";
-    sortDirLabel.textContent = sortDescending ? "High to low" : "Low to high";
-    sortDirButton.setAttribute(
-        "aria-label",
-        `Sort direction: ${sortDescending ? "high to low" : "low to high"}. Click to change.`
-    );
+function comparePlayers(a, b, field) {
+    if (field === "player") {
+        return displayName(a).localeCompare(displayName(b), "en", { sensitivity: "base" });
+    }
+    const teamDiff = String(a.team_name || "").localeCompare(String(b.team_name || ""), "en", { sensitivity: "base" });
+    if (teamDiff !== 0) {
+        return teamDiff;
+    }
+    return displayName(a).localeCompare(displayName(b), "en", { sensitivity: "base" });
 }
 
-function renderStatCell(player) {
-    const value = player[activeStat] ?? 0;
+// The API sorts stat columns server-side. For player and team name sorting we
+// pull the filtered result set across pages (max 200 per request) and sort
+// client-side so pagination still reflects the full result set.
+async function fetchAllFilteredPlayers() {
+    const createParams = offset => {
+        const params = new URLSearchParams();
+        params.set("sort", "-goals");
+        params.set("limit", "200");
+        params.set("offset", String(offset));
 
-    if (activeStat === "yellow_cards" || activeStat === "red_cards") {
+        if (teamFilter.value) {
+            params.set("team_id", teamFilter.value);
+        }
+        const search = searchInput.value.trim();
+        if (search) {
+            params.set("search", search);
+        }
+        return params;
+    };
+
+    const fetchPage = async offset => {
+        const response = await fetch(`${API_BASE}/api/players?${createParams(offset)}`);
+        if (!response.ok) {
+            throw new Error(`Unable to retrieve players (${response.status})`);
+        }
+        return response.json();
+    };
+
+    const first = await fetchPage(0);
+    const total = Number(first.total) || 0;
+    const players = [...(first.players || [])];
+
+    if (players.length < total) {
+        const offsets = [];
+        for (let offset = players.length; offset < total; offset += 200) {
+            offsets.push(offset);
+        }
+        const pages = await Promise.all(offsets.map(fetchPage));
+        pages.forEach(page => players.push(...(page.players || [])));
+    }
+
+    return { total, players };
+}
+
+function updateSortUi() {
+    sortButtons.forEach(button => {
+        const isActive = button.dataset.sort === sortField;
+        const label = button.dataset.label || button.dataset.sort;
+        const icon = button.querySelector(".sort-icon");
+        const th = button.closest("th");
+
+        button.classList.toggle("is-active", isActive);
+        if (icon) {
+            icon.textContent = isActive ? (sortDesc ? "↓" : "↑") : "↕";
+        }
+        if (th) {
+            th.setAttribute("aria-sort", isActive ? (sortDesc ? "descending" : "ascending") : "none");
+        }
+        button.setAttribute(
+            "aria-label",
+            isActive
+                ? `Sort by ${label}, currently ${sortDesc ? "high to low" : "low to high"}`
+                : `Sort by ${label}`
+        );
+    });
+}
+
+function renderStatCell(player, field) {
+    const value = player[field] ?? 0;
+
+    if (field === "yellow_cards" || field === "red_cards") {
         const count = Number(value);
-        const activeClass = activeStat === "yellow_cards" ? "card-pill-yellow" : "card-pill-red";
-
+        const activeClass = field === "yellow_cards" ? "card-pill-yellow" : "card-pill-red";
         return `<span class="card-pill ${count > 0 ? activeClass : "card-pill-zero"}">${escapeHtml(count)}</span>`;
     }
 
     return escapeHtml(value);
 }
 
-function renderPlayerRow(player, rank) {
+function renderPlayerRow(player) {
     const name = displayName(player);
     const teamName = player.team_name || "–";
 
@@ -118,60 +175,74 @@ function renderPlayerRow(player, rank) {
 
     return `
         <tr>
-            <td class="col-rank">${rank}</td>
             <td class="col-player">
                 <a class="team-link" href="player.html?id=${encodeURIComponent(player.player_id)}">${escapeHtml(name)}</a>
             </td>
             <td class="col-team">${teamCell}</td>
-            <td class="col-num col-strong">${renderStatCell(player)}</td>
+            <td class="col-num">${renderStatCell(player, "goals")}</td>
+            <td class="col-num">${renderStatCell(player, "assists")}</td>
+            <td class="col-num">${renderStatCell(player, "yellow_cards")}</td>
+            <td class="col-num">${renderStatCell(player, "red_cards")}</td>
         </tr>
     `;
 }
 
-async function loadPlayers({ reset = false } = {}) {
-    // "Load more" cannot run twice at once, but filter changes always win.
-    if (!reset && (loadingMore || offset >= total)) {
-        return;
-    }
-
+async function loadPlayers() {
     const seq = ++requestSeq;
-    const requestOffset = reset ? 0 : offset;
 
-    if (reset) {
-        offset = 0;
-        loadingMore = false;
-        playersBody.innerHTML = skeletonRows(8, COLUMN_COUNT);
-    }
-
-    loadingMore = true;
-    playersStatus.textContent = reset ? "Loading players…" : "Loading more players…";
-    loadMoreButton.disabled = true;
-    loadMoreButton.textContent = "Loading…";
+    playersBody.innerHTML = skeletonRows(8, COLUMN_COUNT);
+    playersStatus.textContent = "Loading players…";
+    paginationEl.innerHTML = "";
 
     try {
-        const response = await fetch(
-            `${API_BASE}/api/players?${buildQuery(requestOffset)}`
-        );
+        let players;
+        let total;
 
-        if (!response.ok) {
-            throw new Error(`Unable to retrieve players (${response.status})`);
+        if (CLIENT_SORT_FIELDS.has(sortField)) {
+            const data = await fetchAllFilteredPlayers();
+            if (seq !== requestSeq) {
+                return;
+            }
+
+            const sorted = [...data.players].sort((a, b) => {
+                const diff = comparePlayers(a, b, sortField);
+                return sortDesc ? -diff : diff;
+            });
+            total = sorted.length;
+
+            const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            if (currentPage > totalPages) {
+                currentPage = totalPages;
+            }
+            const startIndex = (currentPage - 1) * PAGE_SIZE;
+            players = sorted.slice(startIndex, startIndex + PAGE_SIZE);
+        } else {
+            const response = await fetch(`${API_BASE}/api/players?${buildQuery()}`);
+            if (!response.ok) {
+                throw new Error(`Unable to retrieve players (${response.status})`);
+            }
+
+            const data = await response.json();
+            if (seq !== requestSeq) {
+                return;
+            }
+
+            total = Number(data.total) || 0;
+            players = data.players || [];
+            const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+            if (currentPage > totalPages) {
+                currentPage = totalPages;
+                loadPlayers();
+                return;
+            }
         }
 
-        const data = await response.json();
+        totalPlayers = total;
+        const totalPages = Math.max(1, Math.ceil(totalPlayers / PAGE_SIZE));
 
-        // A newer filter/search change superseded this request.
-        if (seq !== requestSeq) {
-            return;
-        }
-
-        total = Number(data.total) || 0;
-        const players = data.players || [];
-        const rowsHtml = players
-            .map((player, index) => renderPlayerRow(player, requestOffset + index + 1))
-            .join("");
-
-        if (reset) {
-            playersBody.innerHTML = rowsHtml || `
+        if (!players.length) {
+            playersBody.innerHTML = `
                 <tr>
                     <td colspan="${COLUMN_COUNT}" class="empty-cell">
                         <p class="empty-title">No players found.</p>
@@ -179,83 +250,82 @@ async function loadPlayers({ reset = false } = {}) {
                     </td>
                 </tr>
             `;
-        } else if (rowsHtml) {
-            playersBody.insertAdjacentHTML("beforeend", rowsHtml);
+            playersStatus.textContent = "0 players";
+            paginationEl.innerHTML = "";
+            return;
         }
 
-        offset = requestOffset + players.length;
+        playersBody.innerHTML = players.map(renderPlayerRow).join("");
 
-        const atEnd = offset >= total;
-
-        playersStatus.textContent = total === 0
-            ? "0 players"
-            : `Showing ${offset} of ${total} players`;
-
-        loadMoreButton.hidden = total === 0;
-        loadMoreButton.disabled = atEnd;
-        loadMoreButton.textContent = atEnd ? "All players loaded" : "Load more players";
+        const start = (currentPage - 1) * PAGE_SIZE + 1;
+        const end = Math.min(currentPage * PAGE_SIZE, totalPlayers);
+        playersStatus.textContent = `Showing ${start}–${end} of ${totalPlayers} ${totalPlayers === 1 ? "player" : "players"}`;
+        paginationEl.innerHTML = paginationHtml(currentPage, totalPages);
     } catch (error) {
         if (seq !== requestSeq) {
             return;
         }
-
         console.error("Players Error:", error);
-
-        if (reset) {
-            playersBody.innerHTML = errorRow(COLUMN_COUNT, "Unable to load players.");
-            playersBody.querySelector(".btn-retry")?.addEventListener("click", () => {
-                loadPlayers({ reset: true });
-            });
-            playersStatus.textContent = "Error";
-            loadMoreButton.disabled = true;
-        } else {
-            playersStatus.textContent = "Unable to load more players. Please try again.";
-            loadMoreButton.disabled = false;
-            loadMoreButton.textContent = "Load more players";
-        }
-    } finally {
-        if (seq === requestSeq) {
-            loadingMore = false;
-        }
+        playersBody.innerHTML = errorRow(COLUMN_COUNT, "Unable to load players.");
+        playersBody.querySelector(".btn-retry")?.addEventListener("click", loadPlayers);
+        playersStatus.textContent = "Error";
+        paginationEl.innerHTML = "";
     }
 }
 
-loadMoreButton.addEventListener("click", () => loadPlayers());
-
-statTabs.forEach(tab => {
-    tab.addEventListener("click", () => {
-        const nextStat = tab.dataset.stat;
-
-        if (!nextStat || nextStat === activeStat) {
+sortButtons.forEach(button => {
+    button.addEventListener("click", () => {
+        const nextField = button.dataset.sort;
+        if (!nextField) {
             return;
         }
 
-        activeStat = nextStat;
+        if (nextField === sortField) {
+            sortDesc = !sortDesc;
+        } else {
+            sortField = nextField;
+            // Names read best A→Z first; stats read best highest-first.
+            sortDesc = !CLIENT_SORT_FIELDS.has(nextField);
+        }
 
-        statTabs.forEach(item => {
-            const isActive = item === tab;
-            item.classList.toggle("is-active", isActive);
-            item.setAttribute("aria-pressed", String(isActive));
-        });
-
-        statHeader.textContent = STAT_LABELS[activeStat] || activeStat;
-        loadPlayers({ reset: true });
+        currentPage = 1;
+        updateSortUi();
+        loadPlayers();
     });
 });
 
-teamFilter.addEventListener("change", () => loadPlayers({ reset: true }));
-
-sortDirButton.addEventListener("click", () => {
-    sortDescending = !sortDescending;
-    updateSortDirectionUi();
-    loadPlayers({ reset: true });
+teamFilter.addEventListener("change", () => {
+    currentPage = 1;
+    loadPlayers();
 });
 
 searchInput.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => loadPlayers({ reset: true }), 250);
+    searchTimer = setTimeout(() => {
+        currentPage = 1;
+        loadPlayers();
+    }, 250);
 });
 
-updateSortDirectionUi();
+paginationEl.addEventListener("click", event => {
+    const button = event.target.closest(".page-btn");
+    if (!button || button.disabled) {
+        return;
+    }
+
+    const nextPage = Number(button.dataset.page);
+    const totalPages = Math.max(1, Math.ceil(totalPlayers / PAGE_SIZE));
+    if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
+        return;
+    }
+
+    currentPage = nextPage;
+    loadPlayers();
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    playersPanel?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+});
+
+updateSortUi();
 loadTeams();
-loadPlayers({ reset: true });
+loadPlayers();

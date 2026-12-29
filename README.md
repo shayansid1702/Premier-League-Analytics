@@ -1,7 +1,7 @@
 # Premier League Analytics
 
 An end-to-end Premier League analytics project: an automated data pipeline, a
-MySQL warehouse, a FastAPI backend and a Bootstrap/Chart.js dashboard.
+MySQL warehouse, a FastAPI backend and a modern dark football analytics web app.
 
 The project follows a **medallion architecture** (bronze → silver → gold) and is
 orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
@@ -12,10 +12,11 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 
 | Area | What it does |
 |------|--------------|
-| League Table | Homepage standings: position, logos, P/W/D/L/GF/GA/GD/Pts, form badges; top 4 and bottom 3 highlighted; clickable team names |
-| Fixtures & Results | Every fixture in a compact row list with scores, kickoff times, status and team filters |
-| Team details | Opened by clicking a team: league position, points, form, win %, goals per match, the team's fixtures & results in rows, and squad statistics |
-| Stats | Separate page with Goals, Assists, Yellow cards and Red cards tabs; each tab shows one leaderboard with rank, player, team and that stat tally only |
+| Layout | Shared dark navy design with purple and neon-green accents, a collapsible sidebar and responsive navigation |
+| League Table | Homepage standings with season selector: position, team crest and name, Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points; Champions League, Europa League and relegation zones highlighted; clickable team names |
+| Fixtures & Results | Match-card grid with home/away crests, score or VS, date/time (UTC), status and derived matchweek; filter by matchweek, team and match status |
+| Team Statistics | Team selector showing crest, league position, played, W/D/L, goals scored, goals conceded, goal difference, total points and recent form badges, plus the club's fixtures and squad |
+| Player Statistics | Paginated table with Player, Team, Goals, Assists, Yellow cards and Red cards; player search, team filter and sortable columns |
 | Player details | Full season stat sheet including per-90 and expected-goal metrics |
 | Pipeline | Extract → transform → load for standings, fixtures and player stats (Bronze → Silver → Gold) |
 | Airflow | Daily DAG runs each pipeline in the right order |
@@ -54,7 +55,7 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 - **Python 3.12**, pandas, requests
 - **MySQL 8** with SQL views for the gold layer
 - **FastAPI** + Uvicorn
-- **Bootstrap 5** + Chart.js (vanilla JavaScript)
+- **Vanilla JavaScript**, HTML and custom CSS (no chart libraries)
 - **Apache Airflow 2.10** (Docker, LocalExecutor, PostgreSQL metadata DB)
 - **Docker Compose**, nginx
 - **GitHub Actions** for CI and container publishing
@@ -71,14 +72,14 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 │   └── Dockerfile
 ├── frontend/                 Static website (no charts, no KPI cards)
 │   ├── index.html            League Table (homepage)
-│   ├── fixtures.html/js      Fixtures & Results (compact rows)
-│   ├── team.html/js          Team details, fixtures & results, squad
-│   ├── players.html/js       Stats (Goals, Assists, Yellow cards, Red cards)
+│   ├── fixtures.html/js      Fixtures & Results (match cards + filters)
+│   ├── team.html/js          Team Statistics, fixtures & squad
+│   ├── players.html/js       Player Statistics (search, filter, sort, pagination)
 │   ├── player.html/js        Player details
 │   ├── config.js             API base URL
 │   ├── team-logo.js          Club logo mappings
-│   ├── common.js             Shared UI helpers (escaping, logos, form badges)
-│   ├── style.css
+│   ├── common.js             Shared layout, sidebar and reusable UI helpers
+│   ├── style.css             Dark responsive UI theme
 │   ├── nginx.conf
 │   └── Dockerfile
 ├── db/init.sql               Full schema (tables + gold views)

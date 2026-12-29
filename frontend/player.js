@@ -26,16 +26,18 @@ async function loadPlayer() {
     const status = document.getElementById("player-status");
     const statsBody = document.getElementById("player-stats-body");
     const nameEl = document.getElementById("player-name");
+    const crestEl = document.getElementById("player-crest");
 
     if (!playerId) {
         nameEl.textContent = "Player not found";
+        crestEl.innerHTML = "";
         statsBody.innerHTML = `
             <tr>
                 <td class="empty-cell">No statistics available.</td>
             </tr>
         `;
         status.hidden = false;
-        status.textContent = "No player selected. Return to the Stats page to choose a player.";
+        status.textContent = "No player selected. Return to the Player Statistics page to choose a player.";
         return;
     }
 
@@ -52,10 +54,8 @@ async function loadPlayer() {
 
         const player = await response.json();
 
-        nameEl.innerHTML = `
-            ${teamLogoHtml(player.team_name, "team-logo team-logo-xl")}
-            <span>${escapeHtml(displayName(player))}</span>
-        `;
+        crestEl.innerHTML = teamLogoHtml(player.team_name, "team-logo team-logo-xl");
+        nameEl.textContent = displayName(player);
 
         const teamLink = document.getElementById("player-team");
         teamLink.textContent = player.team_name || "Unknown team";
@@ -94,6 +94,7 @@ async function loadPlayer() {
     } catch (error) {
         console.error("Player Details Error:", error);
         nameEl.textContent = "Player not found";
+        crestEl.innerHTML = "";
         statsBody.innerHTML = `
             <tr>
                 <td class="empty-cell">No statistics available.</td>
