@@ -11,107 +11,66 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
     <link rel="stylesheet" href="style.css">
 </head>
 
-<body>
+<body data-page="fixtures">
 
-    <header class="site-header">
-        <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
-            <div class="container">
-                <a class="navbar-brand" href="index.html">
-                    <span class="brand-mark" aria-hidden="true">PL</span>
-                    <span>Premier League <span class="brand-accent">Analytics</span></span>
-                </a>
-
-                <button
-                    class="navbar-toggler"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#mainNav"
-                    aria-controls="mainNav"
-                    aria-expanded="false"
-                    aria-label="Toggle navigation"
-                >
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-
-                <div class="collapse navbar-collapse" id="mainNav">
-                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
-                        <li class="nav-item">
-                            <a class="nav-link" href="index.html">League Table</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link active" aria-current="page" href="fixtures.html">Fixtures &amp; Results</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="players.html">Stats</a>
-                        </li>
-                    </ul>
+    <main class="main">
+        <div class="page">
+            <div class="page-head">
+                <div>
+                    <p class="eyebrow" id="season-label">2026/27 Season</p>
+                    <h1 class="page-title">Fixtures &amp; Results</h1>
                 </div>
+                <p class="page-sub">Every match of the season as modern match cards, with scores, kickoff times and status.</p>
             </div>
-        </nav>
-    </header>
 
-    <main class="container page">
-        <div class="page-head">
-            <div>
-                <p class="eyebrow">2026/27 Season</p>
-                <h1 class="page-title">Fixtures &amp; Results</h1>
-            </div>
-            <p class="page-sub">Every match of the season in one compact list, with scores and kickoff times.</p>
+            <section class="panel" aria-label="Fixtures and results">
+                <div class="controls">
+                    <div class="control">
+                        <label for="gwFilter" class="visually-hidden">Filter by matchweek</label>
+                        <select id="gwFilter" aria-label="Matchweek">
+                            <option value="all">All matchweeks</option>
+                        </select>
+                    </div>
+
+                    <div class="control">
+                        <label for="teamFilter" class="visually-hidden">Filter by team</label>
+                        <select id="teamFilter" aria-label="Team">
+                            <option value="all">All teams</option>
+                        </select>
+                    </div>
+
+                    <div class="control">
+                        <label for="statusFilter" class="visually-hidden">Match status</label>
+                        <select id="statusFilter" aria-label="Match status">
+                            <option value="all">All matches</option>
+                            <option value="final">Completed</option>
+                            <option value="upcoming">Upcoming</option>
+                        </select>
+                    </div>
+
+                    <span id="fixtures-status" class="status-text controls-status" role="status">Loading fixtures…</span>
+                </div>
+
+                <div style="padding: 1.1rem 1.35rem;">
+                    <div id="fixtures-grid" class="fixture-grid" aria-live="polite">
+                        <div class="empty-cell" style="grid-column: 1 / -1;">Loading fixtures…</div>
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <section class="panel" aria-label="Fixtures and results">
-            <div class="controls controls-2">
-                <div class="control">
-                    <label for="statusFilter" class="visually-hidden">Match status</label>
-                    <select id="statusFilter" class="form-select">
-                        <option value="all">All matches</option>
-                        <option value="final">Completed</option>
-                        <option value="upcoming">Upcoming</option>
-                    </select>
-                </div>
-
-                <div class="control">
-                    <label for="teamFilter" class="visually-hidden">Filter by team</label>
-                    <select id="teamFilter" class="form-select">
-                        <option value="all">All teams</option>
-                    </select>
-                </div>
-
-                <span id="fixtures-status" class="status-text controls-status" role="status">Loading fixtures…</span>
-            </div>
-
-            <div class="table-wrap">
-                <table class="fixtures-table" aria-describedby="fixtures-status">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="fx-col-date">Date</th>
-                            <th scope="col" class="fx-col-home">Home</th>
-                            <th scope="col" class="fx-col-score">Score</th>
-                            <th scope="col" class="fx-col-away">Away</th>
-                            <th scope="col" class="fx-col-status">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody id="fixtures-body">
-                        <tr>
-                            <td colspan="5" class="empty-cell">Loading fixtures…</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+        <footer class="site-footer">
+            Premier League Analytics — data pipeline, warehouse and API by this project.
+        </footer>
     </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="config.js"></script>
     <script src="team-logo.js"></script>
     <script src="common.js"></script>
+    <script src="sidebar.js"></script>
     <script src="fixtures.js"></script>
 
 </body>

@@ -1,13 +1,12 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
-const { escapeHtml, fixtureRowHtml, skeletonRows, errorRow } = window.PL;
+const { escapeHtml, matchCardHtml, skeletonCardHtml } = window.PL;
 
-const fixturesBody = document.getElementById("fixtures-body");
+const fixturesGrid = document.getElementById("fixtures-grid");
+const gwFilter = document.getElementById("gwFilter");
 const statusFilter = document.getElementById("statusFilter");
 const teamFilter = document.getElementById("teamFilter");
 const fixturesStatus = document.getElementById("fixtures-status");
-
-const COLUMN_COUNT = 5;
 
 let allFixtures = [];
 
@@ -33,11 +32,30 @@ async function loadTeams() {
     }
 }
 
+function buildMatchweekOptions(fixtures) {
+    const weeks = [...new Set(
+        fixtures
+            .map(match => match.matchweek)
+            .filter(week => week !== null && week !== undefined && week !== "")
+    )].sort((a, b) => Number(a) - Number(b));
+
+    const options = weeks
+        .map(week => `<option value="${escapeHtml(week)}">Matchweek ${escapeHtml(week)}</option>`)
+        .join("");
+
+    gwFilter.insertAdjacentHTML("beforeend", options);
+}
+
 function applyFilters() {
+    const selectedGw = gwFilter.value;
     const selectedStatus = statusFilter.value;
     const selectedTeam = teamFilter.value;
 
     let fixtures = allFixtures;
+
+    if (selectedGw !== "all") {
+        fixtures = fixtures.filter(match => String(match.matchweek) === selectedGw);
+    }
 
     if (selectedStatus === "upcoming") {
         fixtures = fixtures.filter(match => match.status !== "final");
@@ -60,22 +78,20 @@ function displayFixtures(fixtures) {
     fixturesStatus.textContent = `${fixtures.length} ${fixtures.length === 1 ? "match" : "matches"}`;
 
     if (!fixtures.length) {
-        fixturesBody.innerHTML = `
-            <tr>
-                <td colspan="${COLUMN_COUNT}" class="empty-cell">
-                    <p class="empty-title">No fixtures match the selected filters.</p>
-                    <p class="empty-text">Try choosing a different team or match status.</p>
-                </td>
-            </tr>
+        fixturesGrid.innerHTML = `
+            <div class="empty-cell" style="grid-column: 1 / -1;">
+                <p class="empty-title">No fixtures match the selected filters.</p>
+                <p class="empty-text">Try a different matchweek, team or match status.</p>
+            </div>
         `;
         return;
     }
 
-    fixturesBody.innerHTML = fixtures.map(match => fixtureRowHtml(match)).join("");
+    fixturesGrid.innerHTML = fixtures.map(match => matchCardHtml(match)).join("");
 }
 
 async function loadFixtures() {
-    fixturesBody.innerHTML = skeletonRows(10, COLUMN_COUNT);
+    fixturesGrid.innerHTML = Array.from({ length: 8 }, () => skeletonCardHtml()).join("");
     fixturesStatus.textContent = "Loading…";
 
     try {
@@ -89,15 +105,23 @@ async function loadFixtures() {
 
         allFixtures = data.fixtures || [];
 
+        buildMatchweekOptions(allFixtures);
         applyFilters();
     } catch (error) {
         console.error("Fixtures Error:", error);
         fixturesStatus.textContent = "Unable to load fixtures";
-        fixturesBody.innerHTML = errorRow(COLUMN_COUNT, "Unable to load fixtures.");
-        fixturesBody.querySelector(".btn-retry")?.addEventListener("click", loadFixtures);
+        fixturesGrid.innerHTML = `
+            <div class="empty-cell" style="grid-column: 1 / -1;">
+                <p class="empty-title">Unable to load fixtures.</p>
+                <p class="empty-text">Please check that the API is running and try again.</p>
+                <button class="btn-retry" type="button">Try again</button>
+            </div>
+        `;
+        fixturesGrid.querySelector(".btn-retry")?.addEventListener("click", loadFixtures);
     }
 }
 
+gwFilter.addEventListener("change", applyFilters);
 statusFilter.addEventListener("change", applyFilters);
 teamFilter.addEventListener("change", applyFilters);
 

@@ -96,6 +96,20 @@
         return Array.from({ length: rowCount }, () => `<tr class="skeleton-row" aria-hidden="true">${cells}</tr>`).join("");
     }
 
+    function skeletonCardHtml() {
+        return `
+            <article class="match-card" aria-hidden="true">
+                <div class="match-card-head"><span class="skeleton" style="width: 40%;"></span><span class="skeleton" style="width: 20%;"></span></div>
+                <div class="match-card-body">
+                    <span class="skeleton" style="width: 80%;"></span>
+                    <span class="skeleton" style="width: 34px;"></span>
+                    <span class="skeleton" style="width: 80%;"></span>
+                </div>
+                <div class="match-card-foot"><span class="skeleton" style="width: 45%;"></span></div>
+            </article>
+        `;
+    }
+
     function errorRow(colSpan, message, retryLabel = "Try again") {
         return `
             <tr>
@@ -132,6 +146,69 @@
         const inner = side === "home" ? `${name}${logo}` : `${logo}${name}`;
 
         return `<span class="fx-team-inner">${inner}</span>`;
+    }
+
+    // Renders one modern match card for the fixtures grid.
+    function matchCardHtml(match, options = {}) {
+        const isFinished = match.status === "final";
+        const kickoff = formatKickoff(match.kickoff_at);
+        const homeScore = match.home_score ?? 0;
+        const awayScore = match.away_score ?? 0;
+
+        const scoreHtml = isFinished
+            ? `<span class="mc-score" aria-label="Final score ${escapeHtml(homeScore)} to ${escapeHtml(awayScore)}">${escapeHtml(homeScore)} – ${escapeHtml(awayScore)}</span>`
+            : '<span class="mc-score is-vs">vs</span>';
+
+        const statusHtml = isFinished
+            ? '<span class="fixture-badge">FT</span>'
+            : `<span class="fixture-badge is-upcoming">${escapeHtml(String(match.status || "Upcoming").replace(/^\w/, letter => letter.toUpperCase()))}</span>`;
+
+        const gwHtml = match.matchweek
+            ? `<span class="gw-pill">MW ${escapeHtml(match.matchweek)}</span>`
+            : "";
+
+        let homeSide = `<span class="mc-team-name" title="${escapeHtml(match.home_team || "TBC")}">${escapeHtml(match.home_team || "TBC")}</span>${teamLogoHtml(match.home_team, "team-logo team-logo-sm", true)}`;
+        let awaySide = `${teamLogoHtml(match.away_team, "team-logo team-logo-sm", true)}<span class="mc-team-name" title="${escapeHtml(match.away_team || "TBC")}">${escapeHtml(match.away_team || "TBC")}</span>`;
+
+        if (options.perspectiveTeamId) {
+            // Perspective mode: show the user's team first (or as the outcome side).
+            if (match.away_team_id === options.perspectiveTeamId) {
+                [homeSide, awaySide] = [awaySide, homeSide];
+            }
+        }
+
+        const homeLink = match.home_team_id
+            ? `<a class="mc-team-name" href="team.html?id=${encodeURIComponent(match.home_team_id)}" title="${escapeHtml(match.home_team || "TBC")}">${escapeHtml(match.home_team || "TBC")}</a>${teamLogoHtml(match.home_team, "team-logo team-logo-sm", true)}`
+            : `<span class="mc-team-name">${escapeHtml(match.home_team || "TBC")}</span>${teamLogoHtml(match.home_team, "team-logo team-logo-sm", true)}`;
+
+        const awayLink = match.away_team_id
+            ? `${teamLogoHtml(match.away_team, "team-logo team-logo-sm", true)}<a class="mc-team-name" href="team.html?id=${encodeURIComponent(match.away_team_id)}" title="${escapeHtml(match.away_team || "TBC")}">${escapeHtml(match.away_team || "TBC")}</a>`
+            : `${teamLogoHtml(match.away_team, "team-logo team-logo-sm", true)}<span class="mc-team-name">${escapeHtml(match.away_team || "TBC")}</span>`;
+
+        void homeSide;
+        void awaySide;
+
+        return `
+            <article class="match-card">
+                <div class="match-card-head">
+                    <span>${escapeHtml(kickoff.full)}</span>
+                    ${gwHtml}
+                </div>
+                <div class="match-card-body">
+                    <span class="mc-side is-home">${homeLink}</span>
+                    ${scoreHtml}
+                    <span class="mc-side is-away">${awayLink}</span>
+                </div>
+                <div class="match-card-foot">
+                    <span>${kickoff.time ? `${escapeHtml(kickoff.dayMonth)} · ${escapeHtml(kickoff.time)}` : escapeHtml(kickoff.dayMonth)}</span>
+                    ${statusHtml}
+                </div>
+            </article>
+        `;
+    }
+
+    function seasonLabel() {
+        return "2026/27 Season";
     }
 
     // Renders one compact match row for the fixtures tables.
@@ -198,6 +275,9 @@
         skeletonRows,
         errorRow,
         formatKickoff,
+        matchCardHtml,
+        skeletonCardHtml,
+        seasonLabel,
         fixtureRowHtml
     };
 })();

@@ -3,6 +3,8 @@ const STANDINGS_URL = `${API_BASE}/api/standings`;
 
 const standingsBody = document.getElementById("standings-body");
 const statusEl = document.getElementById("status");
+const seasonLabelEl = document.getElementById("season-label");
+const seasonSelect = document.getElementById("seasonSelect");
 
 const { escapeHtml, teamLogoHtml, formHtml, signed, skeletonRows, errorRow } = window.PL;
 
@@ -11,6 +13,9 @@ const COLUMN_COUNT = 11;
 function zoneClass(position, totalTeams) {
     if (position <= 4) {
         return "zone-top";
+    }
+    if (position <= 6) {
+        return "zone-europa";
     }
     if (position > totalTeams - 3) {
         return "zone-bottom";
@@ -22,10 +27,16 @@ function renderTeamRow(team, totalTeams) {
     const position = Number(team.position);
     const goalDifference = Number(team.goal_difference ?? 0);
     const gdClass = goalDifference > 0 ? "gd-positive" : goalDifference < 0 ? "gd-negative" : "";
+    const zone = zoneClass(position, totalTeams);
 
     return `
-        <tr class="${zoneClass(position, totalTeams)}">
-            <td class="col-pos">${escapeHtml(team.position)}</td>
+        <tr class="${zone ? `is-${zone}` : ""}">
+            <td class="col-pos">
+                <span class="pos-cell">
+                    ${zone ? `<span class="zone-strip ${zone}" title="${zoneTitle(zone)}"></span>` : ""}
+                    ${escapeHtml(team.position)}
+                </span>
+            </td>
             <td class="col-team">
                 <div class="team-cell">
                     ${teamLogoHtml(team.team_name, "team-logo")}
@@ -46,6 +57,22 @@ function renderTeamRow(team, totalTeams) {
             <td class="col-form">${formHtml(team.form)}</td>
         </tr>
     `;
+}
+
+function zoneTitle(zone) {
+    if (zone === "zone-top") {
+        return "Champions League qualification";
+    }
+    if (zone === "zone-europa") {
+        return "Europa League qualification";
+    }
+    return "Relegation";
+}
+
+function updateSeasonLabel() {
+    if (seasonLabelEl && seasonSelect) {
+        seasonLabelEl.textContent = `${seasonSelect.value} Season`;
+    }
 }
 
 async function loadStandings() {
@@ -92,4 +119,10 @@ async function loadStandings() {
     }
 }
 
+seasonSelect?.addEventListener("change", () => {
+    updateSeasonLabel();
+    loadStandings();
+});
+
+updateSeasonLabel();
 loadStandings();
