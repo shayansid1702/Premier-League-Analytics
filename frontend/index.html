@@ -1,160 +1,145 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Live Premier League table, title race, goals and form - powered by an Airflow, MySQL and FastAPI data pipeline.">
+    <meta name="theme-color" content="#23002a">
+    <title>Dashboard | Premier League Analytics</title>
 
-    <title>Premier League Analytics</title>
-
-    <!-- Bootstrap -->
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-
-    <!-- Custom CSS -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="style.css">
 </head>
 
-<body>
+<body data-page="dashboard">
+    <a class="skip-link" href="#main">Skip to content</a>
 
-    <nav class="navbar navbar-expand-lg navbar-dark">
+    <!-- Nav is rendered by app.js; min-height in CSS prevents layout shift -->
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main" class="page">
         <div class="container">
-            <a class="navbar-brand fw-bold" href="index.html">
-                PREMIER LEAGUE ANALYTICS
-            </a>
 
-            <div class="navbar-nav ms-auto">
-                <a class="nav-link active" href="index.html">Dashboard</a>
-                <a class="nav-link" href="fixtures.html">Fixtures</a>
-                <a class="nav-link" href="players.html">Players</a>
+            <!-- Hero -->
+            <div class="page-title">
+                <div>
+                    <div class="d-flex flex-wrap gap-2 mb-3" id="season-pills">
+                        <span class="pill pill-live"><span class="pill-dot"></span> Live table</span>
+                    </div>
+                    <h1>Premier League</h1>
+                    <p>Title race, goals and form across every club, refreshed by the data pipeline.</p>
+                </div>
             </div>
 
-            <span class="navbar-text text-white ms-4 d-none d-lg-inline">
-                2026/27 Season
-            </span>
-        </div>
-    </nav>
+            <!-- KPI cards -->
+            <section class="section" aria-label="Key numbers">
+                <div class="grid grid-kpi" id="kpi-grid">
+                    <article class="card-x kpi kpi-dark">
+                        <span class="kpi-label" data-icon="trophy">League leader</span>
+                        <span class="kpi-value" id="kpi-leader"><span class="skeleton skeleton-title"></span></span>
+                        <span class="kpi-sub" id="kpi-leader-sub">&nbsp;</span>
+                    </article>
+                    <article class="card-x kpi">
+                        <span class="kpi-label" data-icon="goal">Top scorer</span>
+                        <span class="kpi-value" id="kpi-scorer"><span class="skeleton skeleton-title"></span></span>
+                        <span class="kpi-sub" id="kpi-scorer-sub">&nbsp;</span>
+                    </article>
+                    <article class="card-x kpi">
+                        <span class="kpi-label" data-icon="target">Total goals</span>
+                        <span class="kpi-value" id="kpi-goals"><span class="skeleton skeleton-title"></span></span>
+                        <span class="kpi-sub" id="kpi-goals-sub">&nbsp;</span>
+                    </article>
+                    <article class="card-x kpi">
+                        <span class="kpi-label" data-icon="calendar">Matches played</span>
+                        <span class="kpi-value" id="kpi-matches"><span class="skeleton skeleton-title"></span></span>
+                        <span class="kpi-sub" id="kpi-matches-sub">&nbsp;</span>
+                    </article>
+                </div>
+            </section>
 
-    <main class="container my-5">
+            <!-- Charts -->
+            <section class="section grid grid-2" aria-label="Charts">
+                <article class="card-x card-pad">
+                    <div class="section-head">
+                        <div>
+                            <h2>Points comparison</h2>
+                            <p class="muted small mb-0">Top five clubs by points</p>
+                        </div>
+                    </div>
+                    <div class="chart-box" id="points-box">
+                        <canvas id="pointsChart" aria-label="Points comparison chart loading" role="img"></canvas>
+                    </div>
+                </article>
 
-        
-<div class="mb-4">
-    <h1>Premier League Dashboard</h1>
-    <p class="text-secondary">
-        Season 2026/27 | Team performance and statistics
-    </p>
-</div>
+                <article class="card-x card-pad">
+                    <div class="section-head">
+                        <div>
+                            <h2>Goals for vs against</h2>
+                            <p class="muted small mb-0">Every club, in table order</p>
+                        </div>
+                        <div class="legend-inline" aria-hidden="true">
+                            <span><span class="zone-swatch" style="background: var(--c-brand)"></span>Scored</span>
+                            <span><span class="zone-swatch" style="background: var(--c-zone-rel)"></span>Conceded</span>
+                        </div>
+                    </div>
+                    <div class="chart-box" id="goals-box">
+                        <canvas id="goalsChart" aria-label="Goals for and against chart loading" role="img"></canvas>
+                    </div>
+                </article>
+            </section>
 
-<!-- KPI Cards -->
-<div class="row g-3 mb-4">
-
-    <div class="col-md-3">
-        <div class="card dashboard-card">
-            <div class="card-body">
-                <p>Total Teams</p>
-                <h2 id="total-teams">--</h2>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card dashboard-card">
-            <div class="card-body">
-                <p>League Leader</p>
-                <h2 id="league-leader">--</h2>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card dashboard-card">
-            <div class="card-body">
-                <p>Highest Points</p>
-                <h2 id="highest-points">--</h2>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card dashboard-card">
-            <div class="card-body">
-                <p>Most Goals</p>
-                <h2 id="most-goals">--</h2>
-            </div>
-        </div>
-    </div>
-
-</div>
-
-<!-- Charts -->
-<div class="row g-4 mb-4">
-
-    <div class="col-lg-6">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h5>Points Comparison</h5>
-                <canvas id="pointsChart"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-6">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h5>Goals Scored by Teams</h5>
-                <canvas id="goalsChart"></canvas>
-            </div>
-        </div>
-    </div>
-
-</div>
-
-
-        <div class="card shadow-sm">
-            <div class="card-body">
-
-                <div class="d-flex justify-content-between mb-3">
-                    <h4>League Table</h4>
-                    <span id="status" class="text-secondary">
-                        Loading...
-                    </span>
+            <!-- League table -->
+            <section class="section" aria-labelledby="table-title">
+                <div class="section-head">
+                    <div>
+                        <h2 id="table-title">League table</h2>
+                        <p class="muted small mb-0" id="status" aria-live="polite">Loading standings&hellip;</p>
+                    </div>
+                    <div class="zone-legend">
+                        <span><span class="zone-swatch" style="background: var(--c-zone-ucl)"></span>Champions League</span>
+                        <span><span class="zone-swatch" style="background: var(--c-zone-uel)"></span>Europa League</span>
+                        <span><span class="zone-swatch" style="background: var(--c-zone-rel)"></span>Relegation</span>
+                    </div>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle">
-                        <thead>
-                            <tr>
-                                <th>Pos</th>
-                                <th>Club</th>
-                                <th>MP</th>
-                                <th>W</th>
-                                <th>D</th>
-                                <th>L</th>
-                                <th>GF</th>
-                                <th>GA</th>
-                                <th>GD</th>
-                                <th>Pts</th>
-                                <th>Form</th>
-                            </tr>
-                        </thead>
-
-                        <tbody id="standings-body">
-                        </tbody>
-                    </table>
+                <div class="card-x">
+                    <div class="table-scroll sticky-ok">
+                        <table class="data-table">
+                            <caption class="visually-hidden-x">Premier League standings, sorted by position</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="text-start"><abbr title="Position">#</abbr></th>
+                                    <th scope="col" class="text-start">Club</th>
+                                    <th scope="col"><abbr title="Played">P</abbr></th>
+                                    <th scope="col"><abbr title="Won">W</abbr></th>
+                                    <th scope="col"><abbr title="Drawn">D</abbr></th>
+                                    <th scope="col"><abbr title="Lost">L</abbr></th>
+                                    <th scope="col" class="col-optional"><abbr title="Goals for">GF</abbr></th>
+                                    <th scope="col" class="col-optional"><abbr title="Goals against">GA</abbr></th>
+                                    <th scope="col"><abbr title="Goal difference">GD</abbr></th>
+                                    <th scope="col"><abbr title="Points">Pts</abbr></th>
+                                    <th scope="col" class="text-start col-optional">Form</th>
+                                </tr>
+                            </thead>
+                            <tbody id="standings-body"></tbody>
+                        </table>
+                    </div>
                 </div>
-
-            </div>
+            </section>
         </div>
-
     </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="config.js"></script>
-    <script src="team-logo.js"></script>
-    <script src="script.js"></script>
+    <footer id="site-footer" class="site-footer"></footer>
 
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script defer src="config.js"></script>
+    <script defer src="team-logo.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="script.js"></script>
 </body>
+
 </html>

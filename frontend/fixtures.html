@@ -1,70 +1,71 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Premier League - Fixtures & Results</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Premier League fixtures and results, grouped by date and filterable by club.">
+    <meta name="theme-color" content="#23002a">
+    <title>Fixtures &amp; Results | Premier League Analytics</title>
 
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="style.css">
 </head>
 
-<body>
+<body data-page="fixtures">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header" class="site-header"></header>
 
-    <nav class="navbar navbar-expand-lg navbar-dark">
+    <main id="main" class="page">
         <div class="container">
-            <a class="navbar-brand" href="index.html">
-                Premier League Analytics
-            </a>
-
-            <div class="navbar-nav ms-auto">
-                <a class="nav-link" href="index.html">Dashboard</a>
-                <a class="nav-link active" href="fixtures.html">Fixtures</a>
-                <a class="nav-link" href="players.html">Players</a>
+            <div class="page-title">
+                <div>
+                    <h1>Fixtures &amp; results</h1>
+                    <p>Every match this season, grouped by matchday. Filter by club or by what&apos;s still to play.</p>
+                </div>
             </div>
+
+            <section class="section card-x" aria-label="Filters">
+                <div class="toolbar toolbar-2">
+                    <div class="field">
+                        <label for="teamFilter">Club</label>
+                        <select id="teamFilter" class="select">
+                            <option value="">All clubs</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <span class="eyebrow" id="status-label">Show</span>
+                        <div class="segmented" role="group" aria-labelledby="status-label" id="statusFilter">
+                            <button type="button" data-status="" aria-pressed="true">All</button>
+                            <button type="button" data-status="upcoming" aria-pressed="false">Upcoming</button>
+                            <button type="button" data-status="final" aria-pressed="false">Results</button>
+                        </div>
+                    </div>
+
+                    <p class="muted small mb-0" id="fixture-count" aria-live="polite">Loading fixtures&hellip;</p>
+                </div>
+            </section>
+
+            <section class="section" aria-label="Matches">
+                <div id="fixtures-list"></div>
+
+                <div class="d-flex justify-content-center mt-4">
+                    <button type="button" class="btn-x" id="show-more" hidden>Show more matches</button>
+                </div>
+            </section>
         </div>
-    </nav>
+    </main>
 
-    <div class="container mt-4">
+    <footer id="site-footer" class="site-footer"></footer>
 
-        <h2 class="mb-4">Fixtures &amp; Results</h2>
-
-        <div class="row mb-4 g-3">
-            <div class="col-md-4">
-                <select id="statusFilter" class="form-select">
-                    <option value="all">All Matches</option>
-                    <option value="final">Completed Matches</option>
-                    <option value="upcoming">Upcoming Matches</option>
-                </select>
-            </div>
-
-            <div class="col-md-4">
-                <select id="teamFilter" class="form-select">
-                    <option value="all">All Teams</option>
-                </select>
-            </div>
-
-            <div class="col-md-4 d-flex align-items-center">
-                <span id="fixtures-status" class="text-muted small">
-                    Loading fixtures...
-                </span>
-            </div>
-        </div>
-
-        <div id="fixturesContainer" class="row g-3">
-            <p>Loading fixtures...</p>
-        </div>
-
-    </div>
-
-    <script src="config.js"></script>
-    <script src="team-logo.js"></script>
-    <script src="fixtures.js"></script>
-
+    <script defer src="config.js"></script>
+    <script defer src="team-logo.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="fixtures.js"></script>
 </body>
+
 </html>

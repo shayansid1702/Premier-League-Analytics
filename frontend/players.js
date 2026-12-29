@@ -1,6 +1,12 @@
-const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
+/* ==========================================================================
+   Players (players.html)
+   Data: GET /api/players (server-side search, team filter, sort, paging),
+         GET /api/teams for the club filter.
+   Filters are mirrored in the URL (?search=&team=&sort=).
+   ========================================================================== */
 
 const PAGE_SIZE = 25;
+const COLUMNS = 11;
 
 const playersBody = document.getElementById("players-body");
 const playersStatus = document.getElementById("players-status");
@@ -10,6 +16,8 @@ const searchInput = document.getElementById("playerSearch");
 const teamFilter = document.getElementById("teamFilter");
 const sortSelect = document.getElementById("sortSelect");
 
+const initialParams = new URLSearchParams(window.location.search);
+
 let offset = 0;
 let total = 0;
 let loadingMore = false;
@@ -17,102 +25,98 @@ let requestSeq = 0;
 let goalsChart = null;
 let searchTimer = null;
 
-function formatNumber(value, decimals = 2) {
-    if (value === null || value === undefined || value === "") {
-        return "-";
-    }
+PL.linkRows(playersBody);
 
-    return Number(value).toFixed(decimals);
+/* ---------- Restore filters from the URL ---------- */
+if (initialParams.get("search")) {
+    searchInput.value = initialParams.get("search");
 }
 
-async function loadTeams() {
+if (sortSelect.querySelector(`option[value="${CSS.escape(initialParams.get("sort") || "")}"]`)) {
+    sortSelect.value = initialParams.get("sort");
+}
 
-    try {
-        const response = await fetch(`${API_BASE}/api/teams`);
+function syncUrl() {
+    const next = new URLSearchParams();
+    const search = searchInput.value.trim();
 
-        if (!response.ok) {
-            throw new Error("Failed to fetch teams");
-        }
+    if (search) next.set("search", search);
+    if (teamFilter.value) next.set("team", teamFilter.value);
+    if (sortSelect.value !== "-goals") next.set("sort", sortSelect.value);
 
-        const data = await response.json();
+    history.replaceState(null, "", `${location.pathname}${next.toString() ? `?${next}` : ""}`);
+}
 
-        const options = data.teams
-            .map(team => `
-                <option value="${team.team_id}">
-                    ${team.team_name}
-                </option>
-            `)
-            .join("");
+function filterParams() {
+    const params = new URLSearchParams();
 
-        teamFilter.insertAdjacentHTML("beforeend", options);
+    if (teamFilter.value) params.set("team_id", teamFilter.value);
 
-    } catch (error) {
-        console.error("Teams Error:", error);
-    }
+    const search = searchInput.value.trim();
+    if (search) params.set("search", search);
+
+    return params;
 }
 
 function currentQuery(requestOffset = offset) {
-
-    const params = new URLSearchParams();
+    const params = filterParams();
 
     params.set("sort", sortSelect.value);
     params.set("limit", PAGE_SIZE);
     params.set("offset", requestOffset);
 
-    if (teamFilter.value) {
-        params.set("team_id", teamFilter.value);
-    }
-
-    const search = searchInput.value.trim();
-
-    if (search) {
-        params.set("search", search);
-    }
-
     return params.toString();
 }
 
+/* ---------- Rendering ---------- */
 function playerRow(player, rank) {
-
-    const logo =
-        typeof teamLogos !== "undefined"
-            ? (teamLogos[player.team_name] || "")
-            : "";
-
-    const name =
-        player.known_as ||
-        [player.first_name, player.last_name].filter(Boolean).join(" ");
+    const href = `player.html?id=${encodeURIComponent(player.player_id)}`;
+    const sortField = sortSelect.value.replace("-", "");
+    const strong = field => (field === sortField ? "col-strong" : "");
 
     return `
-        <tr>
-            <td class="rank">${rank}</td>
-
-            <td>
-                <a href="player.html?id=${encodeURIComponent(player.player_id)}"
-                   class="team-link">
-                    ${name}
+        <tr class="is-link" data-href="${href}">
+            <td class="text-start dim">${rank}</td>
+            <td class="text-start">
+                <a class="team-cell" href="${href}">
+                    ${PL.crest(player.team_name, { size: "sm", shortName: player.team_short_name })}
+                    <span>${PL.esc(PL.playerName(player))}</span>
                 </a>
             </td>
-
-            <td>
-                ${logo ? `<img src="${logo}" alt="" class="team-logo team-logo-sm">` : ""}
-                ${player.team_name || "-"}
-            </td>
-
-            <td>${player.appearances}</td>
-            <td>${player.minutes}</td>
-            <td><strong>${player.goals}</strong></td>
-            <td>${player.assists}</td>
-            <td>${player.goal_contributions}</td>
-            <td>${formatNumber(player.xg)}</td>
-            <td>${player.yellow_cards}</td>
-            <td>${player.red_cards}</td>
+            <td class="text-start col-optional dim">${PL.esc(player.team_name || "\u2013")}</td>
+            <td>${PL.fmt(player.appearances)}</td>
+            <td class="col-optional dim">${PL.fmt(player.minutes)}</td>
+            <td class="${strong("goals") || "col-strong"}">${PL.fmt(player.goals)}</td>
+            <td class="${strong("assists")}">${PL.fmt(player.assists)}</td>
+            <td class="${strong("goal_contributions")}">${PL.fmt(player.goal_contributions)}</td>
+            <td class="${strong("xg")}">${PL.fmt(player.xg, 2)}</td>
+            <td class="col-optional ${strong("yellow_cards")}">${PL.fmt(player.yellow_cards)}</td>
+            <td class="col-optional">${PL.fmt(player.red_cards)}</td>
         </tr>
     `;
 }
 
-async function loadPlayers({ reset = false } = {}) {
+/* ---------- Loaders ---------- */
+async function loadTeams() {
+    try {
+        const data = await PL.api("/api/teams");
+        const wanted = initialParams.get("team");
 
+        teamFilter.insertAdjacentHTML("beforeend", (data.teams || [])
+            .slice()
+            .sort((a, b) => a.team_name.localeCompare(b.team_name))
+            .map(team => `<option value="${PL.esc(team.team_id)}">${PL.esc(team.team_name)}</option>`)
+            .join(""));
+
+        if (wanted && teamFilter.querySelector(`option[value="${CSS.escape(wanted)}"]`)) {
+            teamFilter.value = wanted;
+        }
+    } catch (error) {
+        console.error("Teams Error:", error);
+    }
+}
+
+async function loadPlayers({ reset = false } = {}) {
     // "Load more" cannot run twice at once, but filter changes always win.
     if (!reset && loadingMore) {
         return;
@@ -124,24 +128,17 @@ async function loadPlayers({ reset = false } = {}) {
     if (reset) {
         offset = 0;
         loadingMore = false;
-        playersBody.innerHTML = "";
+        playersBody.innerHTML = PL.skeletonRows(COLUMNS, 8);
+        syncUrl();
     } else {
         loadingMore = true;
     }
 
-    playersStatus.textContent = "Loading...";
+    playersStatus.textContent = "Loading\u2026";
     loadMoreButton.disabled = true;
 
     try {
-        const response = await fetch(
-            `${API_BASE}/api/players?${currentQuery(requestOffset)}`
-        );
-
-        if (!response.ok) {
-            throw new Error("Unable to retrieve players");
-        }
-
-        const data = await response.json();
+        const data = await PL.api(`/api/players?${currentQuery(requestOffset)}`);
 
         // A newer filter/search change superseded this request.
         if (seq !== requestSeq) {
@@ -150,29 +147,61 @@ async function loadPlayers({ reset = false } = {}) {
 
         total = data.total;
 
+        if (reset) {
+            playersBody.innerHTML = "";
+        }
+
+        if (reset && !data.players.length) {
+            playersStatus.textContent = "0 players";
+            loadMoreButton.hidden = true;
+            PL.renderState(playersBody, {
+                kind: "empty",
+                title: "No players match",
+                message: "Try a different name or clear the club filter.",
+                colspan: COLUMNS
+            });
+            renderGoalsChart([]);
+            return;
+        }
+
         const startRank = requestOffset + 1;
+        const before = playersBody.children.length;
 
         playersBody.insertAdjacentHTML(
             "beforeend",
             data.players.map((player, index) => playerRow(player, startRank + index)).join("")
         );
+        PL.reveal(Array.from(playersBody.children).slice(before));
 
         offset = requestOffset + data.players.length;
 
         playersStatus.textContent = `Showing ${offset} of ${total} players`;
 
+        loadMoreButton.hidden = false;
         loadMoreButton.disabled = offset >= total;
-        loadMoreButton.textContent =
-            offset >= total ? "All players loaded" : "Load more players";
+        loadMoreButton.textContent = offset >= total ? "All players loaded" : "Load more players";
 
         if (reset) {
-            loadGoalsChart();
+            loadGoalsChart(seq);
         }
 
     } catch (error) {
         if (seq === requestSeq) {
             console.error("Players Error:", error);
             playersStatus.textContent = "Unable to load players";
+
+            if (reset) {
+                PL.renderState(playersBody, {
+                    kind: "error",
+                    title: "Couldn't load players",
+                    message: PL.errorMessage(error),
+                    onRetry: () => loadPlayers({ reset: true }),
+                    colspan: COLUMNS
+                });
+            } else {
+                loadMoreButton.disabled = false;
+                loadMoreButton.textContent = "Retry loading more";
+            }
         }
     } finally {
         if (!reset) {
@@ -181,124 +210,129 @@ async function loadPlayers({ reset = false } = {}) {
     }
 }
 
-async function loadGoalsChart() {
+function renderGoalsChart(players) {
+    const canvas = document.getElementById("playerGoalsChart");
 
+    if (goalsChart) {
+        goalsChart.destroy();
+        goalsChart = null;
+    }
+
+    const box = canvas.parentElement;
+    box.querySelector(".chart-empty")?.remove();
+    canvas.hidden = !players.length;
+
+    if (!players.length) {
+        box.insertAdjacentHTML("beforeend", '<p class="chart-empty">No goals scored by players matching these filters yet.</p>');
+        return;
+    }
+
+    goalsChart = new Chart(canvas, {
+        type: "bar",
+        data: {
+            labels: players.map(player => PL.playerName(player)),
+            datasets: [{
+                label: "Goals",
+                data: players.map(player => player.goals),
+                backgroundColor: players.map((_, i) => (i === 0 ? PL.COLORS.accent : PL.COLORS.brand)),
+                borderRadius: 6,
+                maxBarThickness: 22
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        afterLabel: item => players[item.dataIndex].team_name || ""
+                    }
+                }
+            },
+            scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 } },
+                y: { grid: { display: false } }
+            }
+        }
+    });
+
+    PL.describeChart(
+        canvas,
+        `Top scorers: ${players.map(p => `${PL.playerName(p)} ${p.goals}`).join(", ")}.`
+    );
+}
+
+async function loadGoalsChart(seq) {
     try {
-        const params = new URLSearchParams({
-            sort: "-goals",
-            limit: 10,
-            offset: 0
-        });
+        const params = filterParams();
+        params.set("sort", "-goals");
+        params.set("limit", 10);
+        params.set("offset", 0);
 
-        if (teamFilter.value) {
-            params.set("team_id", teamFilter.value);
-        }
+        const data = await PL.api(`/api/players?${params}`);
 
-        const search = searchInput.value.trim();
-
-        if (search) {
-            params.set("search", search);
-        }
-
-        const response = await fetch(`${API_BASE}/api/players?${params}`);
-
-        if (!response.ok) {
+        // Skip stale charts if filters changed while loading.
+        if (seq !== requestSeq) {
             return;
         }
 
-        const data = await response.json();
-        const players = data.players;
-
-        if (goalsChart) {
-            goalsChart.destroy();
-        }
-
-        goalsChart = new Chart(
-            document.getElementById("playerGoalsChart"),
-            {
-                type: "bar",
-
-                data: {
-                    labels: players.map(player => player.known_as),
-
-                    datasets: [{
-                        label: "Goals",
-                        data: players.map(player => player.goals),
-                        backgroundColor: "#00ff87",
-                        borderRadius: 6
-                    }]
-                },
-
-                options: {
-                    indexAxis: "y",
-                    responsive: true,
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    },
-                    scales: {
-                        x: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            }
-        );
-
+        renderGoalsChart(data.players.filter(player => player.goals > 0));
     } catch (error) {
         console.error("Chart Error:", error);
     }
 }
 
+function leaderHTML(player) {
+    return `<a class="truncate link-inherit" href="player.html?id=${encodeURIComponent(player.player_id)}">${PL.esc(PL.playerName(player))}</a>`;
+}
+
 async function loadKpis() {
+    const targets = [
+        ["top-scorer", "goals", 0, "goals"],
+        ["top-assists", "assists", 0, "assists"],
+        ["top-xg", "xg", 2, "xG"]
+    ];
 
     try {
-        const [goals, assists, xg] = await Promise.all([
-            fetch(`${API_BASE}/api/players?sort=-goals&limit=1&offset=0`),
-            fetch(`${API_BASE}/api/players?sort=-assists&limit=1&offset=0`),
-            fetch(`${API_BASE}/api/players?sort=-xg&limit=1&offset=0`)
+        const [goalsData, assistsData, xgData] = await Promise.all([
+            PL.api("/api/players?sort=-goals&limit=1&offset=0"),
+            PL.api("/api/players?sort=-assists&limit=1&offset=0"),
+            PL.api("/api/players?sort=-xg&limit=1&offset=0")
         ]);
 
-        const goalsData = await goals.json();
-        const assistsData = await assists.json();
-        const xgData = await xg.json();
+        PL.countUp(document.getElementById("total-players"), goalsData.total);
 
-        const topScorer = goalsData.players[0];
-        const topAssists = assistsData.players[0];
-        const topXg = xgData.players[0];
+        [goalsData, assistsData, xgData].forEach((data, index) => {
+            const [id, field, decimals, unit] = targets[index];
+            const player = data.players[0];
 
-        document.getElementById("total-players").textContent = goalsData.total;
+            document.getElementById(id).innerHTML = player ? leaderHTML(player) : "\u2013";
+            document.getElementById(`${id}-sub`).innerHTML = player
+                ? `<strong>${PL.fmt(player[field], decimals)}</strong> ${unit} &middot; ${PL.esc(player.team_name || "")}`
+                : "No data yet";
+        });
 
-        document.getElementById("top-scorer").textContent =
-            topScorer ? `${topScorer.known_as} (${topScorer.goals})` : "--";
-
-        document.getElementById("top-assists").textContent =
-            topAssists ? `${topAssists.known_as} (${topAssists.assists})` : "--";
-
-        document.getElementById("top-xg").textContent =
-            topXg ? `${topXg.known_as} (${formatNumber(topXg.xg)})` : "--";
+        PL.reveal(document.querySelectorAll("#kpi-grid > *"));
 
     } catch (error) {
         console.error("KPI Error:", error);
+        ["total-players", ...targets.map(t => t[0])].forEach(id => {
+            document.getElementById(id).textContent = "\u2013";
+        });
     }
 }
 
+/* ---------- Events ---------- */
 loadMoreButton.addEventListener("click", () => loadPlayers());
 
 sortSelect.addEventListener("change", () => loadPlayers({ reset: true }));
 teamFilter.addEventListener("change", () => loadPlayers({ reset: true }));
 
 searchInput.addEventListener("input", () => {
-
     clearTimeout(searchTimer);
-
-    searchTimer = setTimeout(
-        () => loadPlayers({ reset: true }),
-        300
-    );
+    searchTimer = setTimeout(() => loadPlayers({ reset: true }), 300);
 });
 
-loadTeams();
 loadKpis();
-loadPlayers({ reset: true });
+// Teams first so a ?team= filter in the URL is applied to the first request.
+loadTeams().then(() => loadPlayers({ reset: true }));

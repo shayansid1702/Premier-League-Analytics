@@ -1,178 +1,258 @@
-const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
+/* ==========================================================================
+   Fixtures (fixtures.html)
+   Data: GET /api/fixtures (newest first), GET /api/teams
+   Filters are mirrored in the URL (?team=...&status=...) so views can be shared.
+   ========================================================================== */
 
-const fixturesContainer = document.getElementById("fixturesContainer");
-const statusFilter = document.getElementById("statusFilter");
+const BATCH_SIZE = 40;
+
+const listEl = document.getElementById("fixtures-list");
+const countEl = document.getElementById("fixture-count");
 const teamFilter = document.getElementById("teamFilter");
-const fixturesStatus = document.getElementById("fixtures-status");
+const statusButtons = document.querySelectorAll("#statusFilter button");
+const showMoreButton = document.getElementById("show-more");
+
+const params = new URLSearchParams(window.location.search);
 
 let allFixtures = [];
+let visibleMatches = [];
+let rendered = 0;
+let statusValue = ["upcoming", "final"].includes(params.get("status")) ? params.get("status") : "";
 
-async function loadTeams() {
+/* ---------- Status helpers ---------- */
+const LIVE_STATUSES = ["live", "in_progress", "inplay", "in_play", "1h", "2h", "ht", "halftime"];
 
-    try {
-        const response = await fetch(`${API_BASE}/api/teams`);
+function matchState(match) {
+    const status = String(match.status || "").toLowerCase();
 
-        if (!response.ok) {
-            throw new Error("Failed to fetch teams");
+    if (status === "final") return "final";
+    if (LIVE_STATUSES.includes(status)) return "live";
+    return "upcoming";
+}
+
+function formatDateHeading(isoDate) {
+    if (!isoDate) return "Date to be confirmed";
+
+    const date = new Date(`${isoDate}T00:00:00`);
+
+    return date.toLocaleDateString("en-GB", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+}
+
+/* ---------- Rendering ---------- */
+function teamSide(name, side, outcome) {
+    const outcomeClass = outcome === "win" ? "is-winner" : outcome === "loss" ? "is-loser" : "";
+
+    return `
+        <div class="match-team ${side} ${outcomeClass}">
+            ${PL.crest(name)}
+            <span>${PL.esc(name || "TBC")}</span>
+        </div>
+    `;
+}
+
+function matchCard(match) {
+    const state = matchState(match);
+    const hasScore = match.home_score !== null && match.home_score !== undefined;
+    let homeOutcome = "";
+    let awayOutcome = "";
+
+    if (state === "final" && hasScore) {
+        if (match.home_score > match.away_score) {
+            homeOutcome = "win";
+            awayOutcome = "loss";
+        } else if (match.home_score < match.away_score) {
+            homeOutcome = "loss";
+            awayOutcome = "win";
+        }
+    }
+
+    const time = match.match_time ? match.match_time.slice(0, 5) : "TBC";
+
+    const center = state === "upcoming"
+        ? `<span class="kickoff">${PL.esc(time)}</span><span class="status-tag">Kick-off</span>`
+        : `<span class="score" aria-label="${PL.fmt(match.home_score)} to ${PL.fmt(match.away_score)}">${PL.fmt(match.home_score)} &ndash; ${PL.fmt(match.away_score)}</span>
+           <span class="status-tag ${state === "live" ? "is-live" : ""}">${state === "live" ? "Live" : "Full time"}</span>`;
+
+    return `
+        <li class="card-x match">
+            ${teamSide(match.home_team, "home", homeOutcome)}
+            <div class="match-center">${center}</div>
+            ${teamSide(match.away_team, "away", awayOutcome)}
+        </li>
+    `;
+}
+
+function groupByDate(matches) {
+    const groups = new Map();
+
+    matches.forEach(match => {
+        const key = match.match_date || "";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(match);
+    });
+
+    return groups;
+}
+
+// Append the next batch of matches, merging into the last date group if needed.
+function renderNextBatch() {
+    const batch = visibleMatches.slice(rendered, rendered + BATCH_SIZE);
+    const groups = groupByDate(batch);
+
+    groups.forEach((matches, date) => {
+        let list = listEl.querySelector(`[data-date="${CSS.escape(date)}"] .match-list`);
+
+        if (!list) {
+            listEl.insertAdjacentHTML("beforeend", `
+                <section class="date-group" data-date="${PL.esc(date)}">
+                    <h2 class="date-heading">${PL.esc(formatDateHeading(date))}</h2>
+                    <ul class="match-list list-unstyled m-0"></ul>
+                </section>
+            `);
+            list = listEl.lastElementChild.querySelector(".match-list");
         }
 
-        const data = await response.json();
+        const before = list.children.length;
+        list.insertAdjacentHTML("beforeend", matches.map(matchCard).join(""));
+        PL.reveal(Array.from(list.children).slice(before));
+    });
 
-        const options = data.teams
-            .map(team => `
-                <option value="${team.team_id}">
-                    ${team.team_name}
-                </option>
-            `)
-            .join("");
+    rendered += batch.length;
 
-        teamFilter.insertAdjacentHTML("beforeend", options);
+    const remaining = visibleMatches.length - rendered;
+    showMoreButton.hidden = remaining <= 0;
+    showMoreButton.textContent = `Show more matches (${remaining} left)`;
+}
 
+function applyFilters() {
+    const teamId = teamFilter.value;
+
+    visibleMatches = allFixtures.filter(match => {
+        const matchesTeam = !teamId || match.home_team_id === teamId || match.away_team_id === teamId;
+        const state = matchState(match);
+        const matchesStatus =
+            !statusValue ||
+            (statusValue === "final" && state === "final") ||
+            (statusValue === "upcoming" && state !== "final");
+
+        return matchesTeam && matchesStatus;
+    });
+
+    // Upcoming reads soonest first; results read most recent first.
+    // For "All", show live + upcoming first, then results.
+    const byKickoff = (a, b) => String(a.kickoff_at).localeCompare(String(b.kickoff_at));
+    const upcoming = visibleMatches.filter(m => matchState(m) !== "final").sort(byKickoff);
+    const results = visibleMatches.filter(m => matchState(m) === "final").sort((a, b) => byKickoff(b, a));
+    visibleMatches = [...upcoming, ...results];
+
+    // Keep the URL shareable without adding history entries.
+    const next = new URLSearchParams();
+    if (teamId) next.set("team", teamId);
+    if (statusValue) next.set("status", statusValue);
+    history.replaceState(null, "", `${location.pathname}${next.toString() ? `?${next}` : ""}`);
+
+    listEl.innerHTML = "";
+    rendered = 0;
+
+    const label = statusValue === "final" ? "results" : statusValue === "upcoming" ? "upcoming matches" : "matches";
+    countEl.textContent = `${visibleMatches.length} ${label}`;
+
+    if (!visibleMatches.length) {
+        showMoreButton.hidden = true;
+        PL.renderState(listEl, {
+            kind: "empty",
+            title: "No matches found",
+            message: "Try another club or switch the filter to All."
+        });
+        return;
+    }
+
+    renderNextBatch();
+}
+
+function renderSkeleton() {
+    const card = `
+        <li class="card-x match" aria-hidden="true">
+            <span class="skeleton skeleton-text"></span>
+            <span class="skeleton skeleton-title" style="width: 4rem"></span>
+            <span class="skeleton skeleton-text"></span>
+        </li>`;
+
+    listEl.innerHTML = `
+        <section class="date-group">
+            <span class="skeleton skeleton-text mb-3" style="width: 12rem"></span>
+            <ul class="match-list list-unstyled m-0">${card.repeat(6)}</ul>
+        </section>`;
+}
+
+/* ---------- Loaders ---------- */
+async function loadTeams() {
+    try {
+        const data = await PL.api("/api/teams");
+        const wanted = params.get("team");
+
+        teamFilter.insertAdjacentHTML("beforeend", (data.teams || [])
+            .slice()
+            .sort((a, b) => a.team_name.localeCompare(b.team_name))
+            .map(team => `<option value="${PL.esc(team.team_id)}">${PL.esc(team.team_name)}</option>`)
+            .join(""));
+
+        if (wanted && teamFilter.querySelector(`option[value="${CSS.escape(wanted)}"]`)) {
+            teamFilter.value = wanted;
+        }
     } catch (error) {
         console.error("Teams Error:", error);
     }
 }
 
-function applyFilters() {
-
-    const selectedStatus = statusFilter.value;
-    const selectedTeam = teamFilter.value;
-
-    let fixtures = allFixtures;
-
-    if (selectedStatus === "upcoming") {
-        fixtures = fixtures.filter(match => match.status !== "final");
-    } else if (selectedStatus !== "all") {
-        fixtures = fixtures.filter(match => match.status === selectedStatus);
-    }
-
-    if (selectedTeam !== "all") {
-        fixtures = fixtures.filter(
-            match =>
-                match.home_team_id === selectedTeam ||
-                match.away_team_id === selectedTeam
-        );
-    }
-
-    displayFixtures(fixtures);
-}
-
-function displayFixtures(fixtures) {
-
-    fixturesStatus.textContent = `${fixtures.length} matches`;
-
-    if (fixtures.length === 0) {
-        fixturesContainer.innerHTML = `
-            <div class="col-12">
-                <div class="alert alert-info">
-                    No fixtures match the selected filters.
-                </div>
-            </div>
-        `;
-        return;
-    }
-
-    fixturesContainer.innerHTML = fixtures.map(match => {
-
-        const homeLogo = teamLogos[match.home_team] || "";
-        const awayLogo = teamLogos[match.away_team] || "";
-
-        const matchDate = new Date(match.kickoff_at);
-
-        const formattedDate = matchDate.toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-        });
-
-        const formattedTime = matchDate.toLocaleTimeString("en-IN", {
-            hour: "2-digit",
-            minute: "2-digit"
-        });
-
-        const isFinished = match.status === "final";
-
-        return `
-            <div class="col-md-6 col-lg-4">
-                <div class="card shadow-sm h-100">
-                    <div class="card-body">
-
-                        <div class="text-muted small mb-3">
-                            ${formattedDate} | ${formattedTime}
-                        </div>
-
-                        <div class="d-flex justify-content-between align-items-center">
-
-                            <div class="text-center flex-fill">
-                                ${homeLogo ? `<img src="${homeLogo}" width="45" height="45" class="mb-2" alt="">` : ""}
-                                <div class="fw-bold">${match.home_team}</div>
-                            </div>
-
-                            <div class="text-center px-3">
-                                <h4 class="fw-bold">
-                                    ${isFinished
-                                        ? `${match.home_score} - ${match.away_score}`
-                                        : "VS"}
-                                </h4>
-                            </div>
-
-                            <div class="text-center flex-fill">
-                                ${awayLogo ? `<img src="${awayLogo}" width="45" height="45" class="mb-2" alt="">` : ""}
-                                <div class="fw-bold">${match.away_team}</div>
-                            </div>
-
-                        </div>
-
-                        <div class="text-center mt-3">
-                            <span class="badge ${isFinished ? "bg-success" : "bg-primary"}">
-                                ${match.status}
-                            </span>
-
-                            ${isFinished && match.match_result
-                                ? `<span class="badge bg-light text-dark border ms-1">
-                                       ${match.match_result}
-                                   </span>`
-                                : ""}
-                        </div>
-
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join("");
-}
-
 async function loadFixtures() {
+    renderSkeleton();
+    countEl.textContent = "Loading fixtures\u2026";
+    showMoreButton.hidden = true;
+
     try {
-        const response = await fetch(`${API_BASE}/api/fixtures`);
-
-        if (!response.ok) {
-            throw new Error("Failed to fetch fixtures");
-        }
-
-        const data = await response.json();
-
-        allFixtures = data.fixtures;
-
+        const data = await PL.api("/api/fixtures");
+        allFixtures = data.fixtures || [];
         applyFilters();
-
     } catch (error) {
-        console.error("Error:", error);
-
-        fixturesStatus.textContent = "Unable to load fixtures";
-
-        fixturesContainer.innerHTML = `
-            <div class="col-12">
-                <div class="alert alert-danger">
-                    Unable to load fixtures. Please check the API server.
-                </div>
-            </div>
-        `;
+        console.error("Fixtures Error:", error);
+        countEl.textContent = "Unable to load fixtures";
+        PL.renderState(listEl, {
+            kind: "error",
+            title: "Couldn't load fixtures",
+            message: PL.errorMessage(error),
+            onRetry: loadFixtures
+        });
     }
 }
 
-statusFilter.addEventListener("change", applyFilters);
-teamFilter.addEventListener("change", applyFilters);
+/* ---------- Events ---------- */
+function syncStatusButtons() {
+    statusButtons.forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.status === statusValue));
+    });
+}
 
-loadTeams();
-loadFixtures();
+statusButtons.forEach(button => {
+    button.addEventListener("click", () => {
+        statusValue = button.dataset.status;
+        syncStatusButtons();
+        if (allFixtures.length) applyFilters();
+    });
+});
+
+teamFilter.addEventListener("change", () => {
+    if (allFixtures.length) applyFilters();
+});
+
+showMoreButton.addEventListener("click", renderNextBatch);
+
+syncStatusButtons();
+
+// Teams first so a ?team= filter in the URL is applied on first render.
+loadTeams().then(loadFixtures);
