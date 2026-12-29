@@ -15,7 +15,7 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 | League Table | Homepage standings: position, logos, P/W/D/L/GF/GA/GD/Pts, form badges; top 4 and bottom 3 highlighted; clickable team names |
 | Fixtures & Results | Every fixture in a compact row list with scores, kickoff times, status and team filters |
 | Team details | Opened by clicking a team: league position, points, form, win %, goals per match, the team's fixtures & results in rows, and squad statistics |
-| Player Stats | Separate page with rank, player, team logo/name, goals, assists, yellow cards and red cards; search, team filter and sortable columns |
+| Stats | Separate page with Goals, Assists, Yellow cards and Red cards tabs; each tab shows one leaderboard with rank, player, team and that stat tally only |
 | Player details | Full season stat sheet including per-90 and expected-goal metrics |
 | Pipeline | Extract → transform → load for standings, fixtures and player stats (Bronze → Silver → Gold) |
 | Airflow | Daily DAG runs each pipeline in the right order |
@@ -73,7 +73,7 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 │   ├── index.html            League Table (homepage)
 │   ├── fixtures.html/js      Fixtures & Results (compact rows)
 │   ├── team.html/js          Team details, fixtures & results, squad
-│   ├── players.html/js       Player Stats
+│   ├── players.html/js       Stats (Goals, Assists, Yellow cards, Red cards)
 │   ├── player.html/js        Player details
 │   ├── config.js             API base URL
 │   ├── team-logo.js          Club logo mappings

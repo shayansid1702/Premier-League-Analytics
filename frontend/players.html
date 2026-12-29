@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Player Stats | Premier League Analytics</title>
+    <title>Stats | Premier League Analytics</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,7 +49,7 @@
                             <a class="nav-link" href="fixtures.html">Fixtures &amp; Results</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link active" aria-current="page" href="players.html">Player Stats</a>
+                            <a class="nav-link active" aria-current="page" href="players.html">Stats</a>
                         </li>
                     </ul>
                 </div>
@@ -61,13 +61,13 @@
         <div class="page-head">
             <div>
                 <p class="eyebrow">2026/27 Season</p>
-                <h1 class="page-title">Player Stats</h1>
+                <h1 class="page-title">Stats</h1>
             </div>
-            <p class="page-sub">Goals, assists and cards for every player in the league.</p>
+            <p class="page-sub">Pick a stat to see that leaderboard for every player in the league.</p>
         </div>
 
         <section class="panel" aria-label="Player statistics">
-            <div class="controls">
+            <div class="controls controls-stats">
                 <div class="control search-field">
                     <label for="playerSearch" class="visually-hidden">Search players by name</label>
                     <svg
@@ -99,16 +99,6 @@
                     </select>
                 </div>
 
-                <div class="control">
-                    <label for="sortSelect" class="visually-hidden">Sort players by</label>
-                    <select id="sortSelect" class="form-select">
-                        <option value="goals">Sort: Goals</option>
-                        <option value="assists">Sort: Assists</option>
-                        <option value="yellow_cards">Sort: Yellow cards</option>
-                        <option value="red_cards">Sort: Red cards</option>
-                    </select>
-                </div>
-
                 <button
                     id="sortDir"
                     class="btn-sort"
@@ -120,6 +110,15 @@
                 </button>
             </div>
 
+            <div class="stat-tabs-bar">
+                <div class="stat-tabs" role="group" aria-label="Choose which stat to show">
+                    <button class="stat-tab is-active" type="button" data-stat="goals" aria-pressed="true">Goals</button>
+                    <button class="stat-tab" type="button" data-stat="assists" aria-pressed="false">Assists</button>
+                    <button class="stat-tab" type="button" data-stat="yellow_cards" aria-pressed="false">Yellow cards</button>
+                    <button class="stat-tab" type="button" data-stat="red_cards" aria-pressed="false">Red cards</button>
+                </div>
+            </div>
+
             <div class="table-wrap">
                 <table class="stats-table" aria-describedby="players-status">
                     <thead>
@@ -127,15 +126,12 @@
                             <th scope="col" class="col-rank">Rank</th>
                             <th scope="col" class="col-player">Player</th>
                             <th scope="col" class="col-team">Team</th>
-                            <th scope="col" class="col-num">Goals</th>
-                            <th scope="col" class="col-num">Assists</th>
-                            <th scope="col" class="col-num">Yellow cards</th>
-                            <th scope="col" class="col-num">Red cards</th>
+                            <th scope="col" class="col-num" id="stat-header">Goals</th>
                         </tr>
                     </thead>
                     <tbody id="players-body">
                         <tr>
-                            <td colspan="7" class="empty-cell">Loading players…</td>
+                            <td colspan="4" class="empty-cell">Loading players…</td>
                         </tr>
                     </tbody>
                 </table>

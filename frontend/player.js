@@ -35,7 +35,7 @@ async function loadPlayer() {
             </tr>
         `;
         status.hidden = false;
-        status.textContent = "No player selected. Return to the Player Stats page to choose a player.";
+        status.textContent = "No player selected. Return to the Stats page to choose a player.";
         return;
     }
 

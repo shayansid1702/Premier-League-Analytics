@@ -1,7 +1,14 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
 const PAGE_SIZE = 25;
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 4;
+
+const STAT_LABELS = {
+    goals: "Goals",
+    assists: "Assists",
+    yellow_cards: "Yellow cards",
+    red_cards: "Red cards"
+};
 
 const { escapeHtml, teamLogoHtml, skeletonRows, errorRow } = window.PL;
 
@@ -11,11 +18,13 @@ const loadMoreButton = document.getElementById("load-more");
 
 const searchInput = document.getElementById("playerSearch");
 const teamFilter = document.getElementById("teamFilter");
-const sortSelect = document.getElementById("sortSelect");
+const statTabs = [...document.querySelectorAll(".stat-tab")];
+const statHeader = document.getElementById("stat-header");
 const sortDirButton = document.getElementById("sortDir");
 const sortDirLabel = document.getElementById("sortDirLabel");
 const sortArrow = sortDirButton.querySelector(".sort-arrow");
 
+let activeStat = "goals";
 let offset = 0;
 let total = 0;
 let loadingMore = false;
@@ -47,9 +56,8 @@ async function loadTeams() {
 
 function buildQuery(requestOffset) {
     const params = new URLSearchParams();
-    const field = sortSelect.value;
 
-    params.set("sort", `${sortDescending ? "-" : ""}${field}`);
+    params.set("sort", `${sortDescending ? "-" : ""}${activeStat}`);
     params.set("limit", PAGE_SIZE);
     params.set("offset", requestOffset);
 
@@ -82,6 +90,19 @@ function updateSortDirectionUi() {
     );
 }
 
+function renderStatCell(player) {
+    const value = player[activeStat] ?? 0;
+
+    if (activeStat === "yellow_cards" || activeStat === "red_cards") {
+        const count = Number(value);
+        const activeClass = activeStat === "yellow_cards" ? "card-pill-yellow" : "card-pill-red";
+
+        return `<span class="card-pill ${count > 0 ? activeClass : "card-pill-zero"}">${escapeHtml(count)}</span>`;
+    }
+
+    return escapeHtml(value);
+}
+
 function renderPlayerRow(player, rank) {
     const name = displayName(player);
     const teamName = player.team_name || "–";
@@ -95,9 +116,6 @@ function renderPlayerRow(player, rank) {
         ? `<a class="team-inline-link" href="team.html?id=${encodeURIComponent(player.team_id)}">${teamInner}</a>`
         : `<span class="team-inline">${teamInner}</span>`;
 
-    const yellowCards = Number(player.yellow_cards ?? 0);
-    const redCards = Number(player.red_cards ?? 0);
-
     return `
         <tr>
             <td class="col-rank">${rank}</td>
@@ -105,10 +123,7 @@ function renderPlayerRow(player, rank) {
                 <a class="team-link" href="player.html?id=${encodeURIComponent(player.player_id)}">${escapeHtml(name)}</a>
             </td>
             <td class="col-team">${teamCell}</td>
-            <td class="col-num col-strong">${escapeHtml(player.goals ?? 0)}</td>
-            <td class="col-num">${escapeHtml(player.assists ?? 0)}</td>
-            <td class="col-num"><span class="card-pill ${yellowCards > 0 ? "card-pill-yellow" : "card-pill-zero"}">${escapeHtml(yellowCards)}</span></td>
-            <td class="col-num"><span class="card-pill ${redCards > 0 ? "card-pill-red" : "card-pill-zero"}">${escapeHtml(redCards)}</span></td>
+            <td class="col-num col-strong">${renderStatCell(player)}</td>
         </tr>
     `;
 }
@@ -207,7 +222,27 @@ async function loadPlayers({ reset = false } = {}) {
 
 loadMoreButton.addEventListener("click", () => loadPlayers());
 
-sortSelect.addEventListener("change", () => loadPlayers({ reset: true }));
+statTabs.forEach(tab => {
+    tab.addEventListener("click", () => {
+        const nextStat = tab.dataset.stat;
+
+        if (!nextStat || nextStat === activeStat) {
+            return;
+        }
+
+        activeStat = nextStat;
+
+        statTabs.forEach(item => {
+            const isActive = item === tab;
+            item.classList.toggle("is-active", isActive);
+            item.setAttribute("aria-pressed", String(isActive));
+        });
+
+        statHeader.textContent = STAT_LABELS[activeStat] || activeStat;
+        loadPlayers({ reset: true });
+    });
+});
+
 teamFilter.addEventListener("change", () => loadPlayers({ reset: true }));
 
 sortDirButton.addEventListener("click", () => {
