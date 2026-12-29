@@ -10,7 +10,7 @@ files = glob.glob("data/bronze/fixtures_*.json")
 if not files:
     raise FileNotFoundError("No Bronze fixtures file found!")
 
-latest_file = max(files, key=os.path.getctime)
+latest_file = max(files, key=os.path.getmtime)
 
 # Read JSON
 with open(latest_file, "r", encoding="utf-8") as file:
@@ -37,8 +37,9 @@ for fixture in fixtures:
 
 df = pd.DataFrame(rows)
 
-# Convert kickoff date
-df["kickoff_at"] = pd.to_datetime(df["kickoff_at"], utc=True)
+# Convert kickoff date and keep it as UTC without an offset so MySQL
+# stores the API's UTC kickoff time unchanged (DATETIME has no timezone).
+df["kickoff_at"] = pd.to_datetime(df["kickoff_at"], utc=True).dt.tz_localize(None)
 
 # Create Silver directory
 os.makedirs("data/silver", exist_ok=True)
