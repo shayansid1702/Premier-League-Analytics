@@ -1,70 +1,109 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Premier League - Fixtures & Results</title>
+
+    <title>Fixtures &amp; Results | Premier League Analytics</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
         rel="stylesheet"
     >
-
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="index.html">
-                Premier League Analytics
-            </a>
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
+            <div class="container">
+                <a class="navbar-brand" href="index.html">
+                    <span class="brand-mark" aria-hidden="true">PL</span>
+                    <span>Premier League <span class="brand-accent">Analytics</span></span>
+                </a>
 
-            <div class="navbar-nav ms-auto">
-                <a class="nav-link" href="index.html">Dashboard</a>
-                <a class="nav-link active" href="fixtures.html">Fixtures</a>
-                <a class="nav-link" href="players.html">Players</a>
+                <button
+                    class="navbar-toggler"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#mainNav"
+                    aria-controls="mainNav"
+                    aria-expanded="false"
+                    aria-label="Toggle navigation"
+                >
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
+                        <li class="nav-item">
+                            <a class="nav-link" href="index.html">League Table</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="fixtures.html">Fixtures &amp; Results</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="teams.html">Teams</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="players.html">Player Stats</a>
+                        </li>
+                    </ul>
+                </div>
             </div>
+        </nav>
+    </header>
+
+    <main class="container page">
+        <div class="page-head">
+            <div>
+                <p class="eyebrow">2026/27 Season</p>
+                <h1 class="page-title">Fixtures &amp; Results</h1>
+            </div>
+            <p class="page-sub">Every match of the season, with scores and kickoff times.</p>
         </div>
-    </nav>
 
-    <div class="container mt-4">
+        <section class="panel" aria-label="Fixtures and results">
+            <div class="controls controls-2">
+                <div class="control">
+                    <label for="statusFilter" class="visually-hidden">Match status</label>
+                    <select id="statusFilter" class="form-select">
+                        <option value="all">All matches</option>
+                        <option value="final">Completed</option>
+                        <option value="upcoming">Upcoming</option>
+                    </select>
+                </div>
 
-        <h2 class="mb-4">Fixtures &amp; Results</h2>
+                <div class="control">
+                    <label for="teamFilter" class="visually-hidden">Filter by team</label>
+                    <select id="teamFilter" class="form-select">
+                        <option value="all">All teams</option>
+                    </select>
+                </div>
 
-        <div class="row mb-4 g-3">
-            <div class="col-md-4">
-                <select id="statusFilter" class="form-select">
-                    <option value="all">All Matches</option>
-                    <option value="final">Completed Matches</option>
-                    <option value="upcoming">Upcoming Matches</option>
-                </select>
+                <span id="fixtures-status" class="status-text controls-status" role="status">Loading fixtures…</span>
             </div>
 
-            <div class="col-md-4">
-                <select id="teamFilter" class="form-select">
-                    <option value="all">All Teams</option>
-                </select>
+            <div id="fixturesContainer" class="fixtures-grid">
+                <div class="grid-message">
+                    <p class="loading-text">Loading fixtures…</p>
+                </div>
             </div>
+        </section>
+    </main>
 
-            <div class="col-md-4 d-flex align-items-center">
-                <span id="fixtures-status" class="text-muted small">
-                    Loading fixtures...
-                </span>
-            </div>
-        </div>
-
-        <div id="fixturesContainer" class="row g-3">
-            <p>Loading fixtures...</p>
-        </div>
-
-    </div>
-
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="config.js"></script>
     <script src="team-logo.js"></script>
+    <script src="common.js"></script>
     <script src="fixtures.js"></script>
 
 </body>
+
 </html>

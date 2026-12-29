@@ -1,5 +1,7 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
+const { escapeHtml, teamLogoHtml } = window.PL;
+
 const fixturesContainer = document.getElementById("fixturesContainer");
 const statusFilter = document.getElementById("statusFilter");
 const teamFilter = document.getElementById("teamFilter");
@@ -8,7 +10,6 @@ const fixturesStatus = document.getElementById("fixtures-status");
 let allFixtures = [];
 
 async function loadTeams() {
-
     try {
         const response = await fetch(`${API_BASE}/api/teams`);
 
@@ -18,23 +19,92 @@ async function loadTeams() {
 
         const data = await response.json();
 
-        const options = data.teams
+        const options = (data.teams || [])
             .map(team => `
-                <option value="${team.team_id}">
-                    ${team.team_name}
-                </option>
+                <option value="${escapeHtml(team.team_id)}">${escapeHtml(team.team_name)}</option>
             `)
             .join("");
 
         teamFilter.insertAdjacentHTML("beforeend", options);
-
     } catch (error) {
         console.error("Teams Error:", error);
     }
 }
 
-function applyFilters() {
+function formatKickoff(value) {
+    const date = new Date(String(value || "").replace(" ", "T"));
 
+    if (Number.isNaN(date.getTime())) {
+        return { date: String(value || "Date TBC"), time: "" };
+    }
+
+    return {
+        date: date.toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "short",
+            year: "numeric"
+        }),
+        time: date.toLocaleTimeString("en-GB", {
+            hour: "2-digit",
+            minute: "2-digit"
+        })
+    };
+}
+
+function renderTeam(teamName, teamId) {
+    const logo = teamLogoHtml(teamName, "team-logo team-logo-md", true);
+    const name = teamId
+        ? `<a class="match-team-name" href="team.html?id=${encodeURIComponent(teamId)}">${escapeHtml(teamName)}</a>`
+        : `<span class="match-team-name">${escapeHtml(teamName)}</span>`;
+
+    return `
+        <div class="match-team">
+            ${logo}
+            ${name}
+        </div>
+    `;
+}
+
+function renderMatchCard(match) {
+    const isFinished = match.status === "final";
+    const { date, time } = formatKickoff(match.kickoff_at);
+    const statusLabel = isFinished
+        ? "FT"
+        : String(match.status || "Upcoming").replace(/^\w/, letter => letter.toUpperCase());
+
+    const score = isFinished
+        ? `
+            <span>${escapeHtml(match.home_score ?? 0)}</span>
+            <span class="sep" aria-hidden="true">–</span>
+            <span>${escapeHtml(match.away_score ?? 0)}</span>
+        `
+        : '<span class="vs">vs</span>';
+
+    const resultText = isFinished && match.match_result
+        ? (match.match_result === "Draw" ? "Draw" : `${match.match_result} win`)
+        : "";
+
+    return `
+        <article class="match-card">
+            <div class="match-card-top">
+                <span class="match-date">${escapeHtml(date)}${time ? ` · ${escapeHtml(time)}` : ""}</span>
+                <span class="match-status ${isFinished ? "" : "is-upcoming"}">${escapeHtml(statusLabel)}</span>
+            </div>
+
+            <div class="match-card-body">
+                ${renderTeam(match.home_team, match.home_team_id)}
+                <div class="match-score" aria-label="${isFinished ? `Final score ${escapeHtml(match.home_score ?? 0)} to ${escapeHtml(match.away_score ?? 0)}` : "Kickoff"}">
+                    ${score}
+                </div>
+                ${renderTeam(match.away_team, match.away_team_id)}
+            </div>
+
+            ${resultText ? `<p class="match-card-foot">${escapeHtml(resultText)}</p>` : ""}
+        </article>
+    `;
+}
+
+function applyFilters() {
     const selectedStatus = statusFilter.value;
     const selectedTeam = teamFilter.value;
 
@@ -58,116 +128,52 @@ function applyFilters() {
 }
 
 function displayFixtures(fixtures) {
+    fixturesStatus.textContent = `${fixtures.length} ${fixtures.length === 1 ? "match" : "matches"}`;
 
-    fixturesStatus.textContent = `${fixtures.length} matches`;
-
-    if (fixtures.length === 0) {
+    if (!fixtures.length) {
         fixturesContainer.innerHTML = `
-            <div class="col-12">
-                <div class="alert alert-info">
-                    No fixtures match the selected filters.
-                </div>
+            <div class="grid-message">
+                <p class="empty-title">No fixtures match the selected filters.</p>
+                <p class="empty-text">Try choosing a different team or match status.</p>
             </div>
         `;
         return;
     }
 
-    fixturesContainer.innerHTML = fixtures.map(match => {
-
-        const homeLogo = teamLogos[match.home_team] || "";
-        const awayLogo = teamLogos[match.away_team] || "";
-
-        const matchDate = new Date(match.kickoff_at);
-
-        const formattedDate = matchDate.toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-        });
-
-        const formattedTime = matchDate.toLocaleTimeString("en-IN", {
-            hour: "2-digit",
-            minute: "2-digit"
-        });
-
-        const isFinished = match.status === "final";
-
-        return `
-            <div class="col-md-6 col-lg-4">
-                <div class="card shadow-sm h-100">
-                    <div class="card-body">
-
-                        <div class="text-muted small mb-3">
-                            ${formattedDate} | ${formattedTime}
-                        </div>
-
-                        <div class="d-flex justify-content-between align-items-center">
-
-                            <div class="text-center flex-fill">
-                                ${homeLogo ? `<img src="${homeLogo}" width="45" height="45" class="mb-2" alt="">` : ""}
-                                <div class="fw-bold">${match.home_team}</div>
-                            </div>
-
-                            <div class="text-center px-3">
-                                <h4 class="fw-bold">
-                                    ${isFinished
-                                        ? `${match.home_score} - ${match.away_score}`
-                                        : "VS"}
-                                </h4>
-                            </div>
-
-                            <div class="text-center flex-fill">
-                                ${awayLogo ? `<img src="${awayLogo}" width="45" height="45" class="mb-2" alt="">` : ""}
-                                <div class="fw-bold">${match.away_team}</div>
-                            </div>
-
-                        </div>
-
-                        <div class="text-center mt-3">
-                            <span class="badge ${isFinished ? "bg-success" : "bg-primary"}">
-                                ${match.status}
-                            </span>
-
-                            ${isFinished && match.match_result
-                                ? `<span class="badge bg-light text-dark border ms-1">
-                                       ${match.match_result}
-                                   </span>`
-                                : ""}
-                        </div>
-
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join("");
+    fixturesContainer.innerHTML = fixtures.map(renderMatchCard).join("");
 }
 
 async function loadFixtures() {
+    fixturesContainer.innerHTML = `
+        <div class="grid-message">
+            <p class="loading-text">Loading fixtures…</p>
+        </div>
+    `;
+    fixturesStatus.textContent = "Loading…";
+
     try {
         const response = await fetch(`${API_BASE}/api/fixtures`);
 
         if (!response.ok) {
-            throw new Error("Failed to fetch fixtures");
+            throw new Error(`Failed to fetch fixtures (${response.status})`);
         }
 
         const data = await response.json();
 
-        allFixtures = data.fixtures;
+        allFixtures = data.fixtures || [];
 
         applyFilters();
-
     } catch (error) {
-        console.error("Error:", error);
-
+        console.error("Fixtures Error:", error);
         fixturesStatus.textContent = "Unable to load fixtures";
-
         fixturesContainer.innerHTML = `
-            <div class="col-12">
-                <div class="alert alert-danger">
-                    Unable to load fixtures. Please check the API server.
-                </div>
+            <div class="grid-message">
+                <p class="empty-title">Unable to load fixtures.</p>
+                <p class="empty-text">Please check that the API is running and try again.</p>
+                <button class="btn-retry" type="button" id="fixtures-retry">Try again</button>
             </div>
         `;
+        document.getElementById("fixtures-retry")?.addEventListener("click", loadFixtures);
     }
 }
 

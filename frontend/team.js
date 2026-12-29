@@ -1,25 +1,36 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
-// Get the selected team's ID from the URL
+const { escapeHtml, teamLogoHtml, formHtml, ordinal, signed, formatNumber, errorRow } = window.PL;
+
+// Get the selected team's ID from the URL.
 const params = new URLSearchParams(window.location.search);
 const teamId = params.get("id");
 
-function teamLogoUrl(teamName) {
-    return typeof teamLogos !== "undefined" ? (teamLogos[teamName] || "") : "";
+function setText(id, value) {
+    const element = document.getElementById(id);
+    if (element) {
+        element.textContent = value ?? "–";
+    }
 }
 
-function formatNumber(value, decimals = 2) {
-    if (value === null || value === undefined || value === "") {
-        return "-";
-    }
-
-    return Number(value).toFixed(decimals);
+function playerName(player) {
+    return (
+        player.known_as ||
+        [player.first_name, player.last_name].filter(Boolean).join(" ") ||
+        "Unknown player"
+    );
 }
 
 async function loadSquad(id) {
-
     const squadBody = document.getElementById("squad-body");
     const squadStatus = document.getElementById("squad-status");
+
+    squadBody.innerHTML = `
+        <tr>
+            <td colspan="7" class="empty-cell">Loading squad…</td>
+        </tr>
+    `;
+    squadStatus.textContent = "Loading…";
 
     try {
         const response = await fetch(
@@ -27,103 +38,107 @@ async function loadSquad(id) {
         );
 
         if (!response.ok) {
-            throw new Error("Unable to fetch squad");
+            throw new Error(`Unable to fetch squad (${response.status})`);
         }
 
         const data = await response.json();
+        const players = data.players || [];
 
-        squadStatus.textContent = `${data.count} players`;
+        squadStatus.textContent = `${players.length} players`;
 
-        if (!data.players.length) {
+        if (!players.length) {
             squadBody.innerHTML = `
                 <tr>
-                    <td colspan="7" class="text-muted">No squad data available.</td>
+                    <td colspan="7" class="empty-cell">
+                        <p class="empty-title">No squad data available.</p>
+                        <p class="empty-text">Run the player statistics pipeline to populate the squad.</p>
+                    </td>
                 </tr>
             `;
             return;
         }
 
-        squadBody.innerHTML = data.players.map(player => `
+        squadBody.innerHTML = players.map(player => `
             <tr>
-                <td>
-                    <a href="player.html?id=${encodeURIComponent(player.player_id)}"
-                       class="team-link">
-                        ${player.known_as || `${player.first_name} ${player.last_name}`}
-                    </a>
+                <td class="col-player">
+                    <a class="team-link" href="player.html?id=${encodeURIComponent(player.player_id)}">${escapeHtml(playerName(player))}</a>
                 </td>
-                <td>${player.appearances}</td>
-                <td>${player.minutes}</td>
-                <td>${player.goals}</td>
-                <td>${player.assists}</td>
-                <td>${player.goal_contributions}</td>
-                <td>${formatNumber(player.xg)}</td>
+                <td class="col-num">${escapeHtml(player.appearances ?? 0)}</td>
+                <td class="col-num">${escapeHtml(player.minutes ?? 0)}</td>
+                <td class="col-num col-strong">${escapeHtml(player.goals ?? 0)}</td>
+                <td class="col-num">${escapeHtml(player.assists ?? 0)}</td>
+                <td class="col-num">${escapeHtml(player.goal_contributions ?? 0)}</td>
+                <td class="col-num">${escapeHtml(formatNumber(player.xg))}</td>
             </tr>
         `).join("");
-
     } catch (error) {
         console.error("Squad Error:", error);
         squadStatus.textContent = "Unable to load squad";
+        squadBody.innerHTML = errorRow(7, "Unable to load the squad.");
+        squadBody.querySelector(".btn-retry")?.addEventListener("click", () => loadSquad(id));
     }
 }
 
 async function loadTeamDetails() {
-
     const status = document.getElementById("team-status");
+    const teamNameEl = document.getElementById("team-name");
+    const teamPositionEl = document.getElementById("team-position");
+    const teamFormEl = document.getElementById("team-form");
+    const squadBody = document.getElementById("squad-body");
 
     if (!teamId) {
-        status.textContent = "No team selected. Please return to the dashboard.";
-        document.getElementById("team-name").textContent = "Team Not Found";
+        teamNameEl.textContent = "Team not found";
+        teamPositionEl.textContent = "No team selected. Return to the Teams page to choose a club.";
+        squadBody.innerHTML = "";
+        document.getElementById("squad-status").textContent = "";
         return;
     }
 
     try {
-        status.textContent = "Loading team statistics...";
+        status.hidden = true;
 
         const response = await fetch(
             `${API_BASE}/api/teams/${encodeURIComponent(teamId)}`
         );
 
         if (!response.ok) {
-            throw new Error("Unable to fetch team statistics.");
+            throw new Error(`Unable to fetch team statistics (${response.status})`);
         }
 
         const team = await response.json();
 
-        const logo = teamLogoUrl(team.team_name);
-
-        document.getElementById("team-name").innerHTML = `
-            ${logo ? `<img src="${logo}" alt="${team.team_name}" class="team-logo team-logo-lg">` : ""}
-            ${team.team_name}
+        teamNameEl.innerHTML = `
+            ${teamLogoHtml(team.team_name, "team-logo team-logo-xl")}
+            <span>${escapeHtml(team.team_name)}</span>
         `;
 
-        document.getElementById("team-position").textContent =
-            `League Position: ${team.position}`;
+        teamPositionEl.textContent = `${ordinal(team.position)} in the Premier League`;
+        teamFormEl.innerHTML = formHtml(team.form);
 
-        document.getElementById("team-points").textContent = team.points;
-        document.getElementById("team-wins").textContent = team.won;
-        document.getElementById("team-goals").textContent = team.goals_for;
-        document.getElementById("team-win-percentage").textContent =
-            `${team.win_percentage}%`;
+        setText("team-position-table", ordinal(team.position));
+        setText("team-points", team.points);
+        setText("team-played", team.played);
+        setText("team-wins", team.won);
+        setText("team-drawn", team.drawn);
+        setText("team-lost", team.lost);
+        setText("team-goals", team.goals_for);
+        setText("team-conceded", team.goals_against);
+        setText("team-difference", signed(team.goal_difference));
+        setText("team-win-percentage", `${formatNumber(team.win_percentage)}%`);
+        setText("team-goals-per-match", formatNumber(team.goals_per_match));
 
-        document.getElementById("team-played").textContent = team.played;
-        document.getElementById("team-drawn").textContent = team.drawn;
-        document.getElementById("team-lost").textContent = team.lost;
-        document.getElementById("team-conceded").textContent =
-            team.goals_against;
-        document.getElementById("team-difference").textContent =
-            team.goal_difference;
-        document.getElementById("team-goals-per-match").textContent =
-            team.goals_per_match;
-        document.getElementById("team-form").textContent =
-            team.form || "No form available";
-
-        status.textContent = "Team statistics loaded successfully.";
+        document.title = `${team.team_name} | Premier League Analytics`;
 
         loadSquad(teamId);
-
     } catch (error) {
         console.error("Team Details Error:", error);
-        status.textContent = "Unable to load team statistics.";
+        teamNameEl.textContent = "Team not found";
+        teamPositionEl.textContent = "";
+        teamFormEl.innerHTML = '<span class="form-empty">–</span>';
+        squadBody.innerHTML = "";
+        document.getElementById("squad-status").textContent = "";
+        status.hidden = false;
+        status.textContent = "Unable to load team statistics. The team may not exist or the API may be unavailable.";
     }
 }
 

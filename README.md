@@ -12,12 +12,13 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 
 | Area | What it does |
 |------|--------------|
-| Dashboard | KPI cards, points/goals charts, full league table with form badges |
-| Fixtures | All fixtures and results with status and team filters |
-| Team details | League position, points, form, win %, squad statistics |
-| Player statistics | Leaderboard with goals, assists, xG, cards; searchable, sortable, filterable |
+| League Table | Homepage standings: position, logos, P/W/D/L/GF/GA/GD/Pts, form badges; top 4 and bottom 3 highlighted; clickable team names |
+| Fixtures & Results | Every fixture with scores, kickoff times, status and team filters |
+| Teams | Club directory with crests and form; each club opens its team details page |
+| Team details | League position, points, form, win %, goals per match, squad statistics |
+| Player Stats | Separate page with rank, player, team logo/name, goals, assists, yellow cards and red cards; search, team filter and sortable columns |
 | Player details | Full season stat sheet including per-90 and expected-goal metrics |
-| Pipeline | Extract → transform → load for standings, fixtures and player stats |
+| Pipeline | Extract → transform → load for standings, fixtures and player stats (Bronze → Silver → Gold) |
 | Airflow | Daily DAG runs each pipeline in the right order |
 | Docker | MySQL, FastAPI, nginx frontend and Airflow, started with one command |
 
@@ -69,14 +70,16 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 │   ├── database.py           MySQL connection helper
 │   ├── main.py               API endpoints
 │   └── Dockerfile
-├── frontend/                 Static dashboard
-│   ├── index.html            League dashboard
-│   ├── fixtures.html/js      Fixtures and results
-│   ├── players.html/js       Player leaderboard
-│   ├── player.html/js        Player details
+├── frontend/                 Static website (no charts, no KPI cards)
+│   ├── index.html            League Table (homepage)
+│   ├── fixtures.html/js      Fixtures & Results
+│   ├── teams.html/js         Teams directory
 │   ├── team.html/js          Team details and squad
+│   ├── players.html/js       Player Stats
+│   ├── player.html/js        Player details
 │   ├── config.js             API base URL
-│   ├── team-logo.js          Club logos
+│   ├── team-logo.js          Club logo mappings
+│   ├── common.js             Shared UI helpers (escaping, logos, form badges)
 │   ├── style.css
 │   ├── nginx.conf
 │   └── Dockerfile

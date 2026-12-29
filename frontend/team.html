@@ -1,159 +1,179 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Team Statistics | Premier League Analytics</title>
+
+    <title>Team Details | Premier League Analytics</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
         rel="stylesheet"
     >
-
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand" href="index.html">
-                Premier League Analytics
-            </a>
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
+            <div class="container">
+                <a class="navbar-brand" href="index.html">
+                    <span class="brand-mark" aria-hidden="true">PL</span>
+                    <span>Premier League <span class="brand-accent">Analytics</span></span>
+                </a>
 
-            <div class="navbar-nav ms-auto">
-                <a class="nav-link" href="index.html">Dashboard</a>
-                <a class="nav-link" href="fixtures.html">Fixtures</a>
-                <a class="nav-link" href="players.html">Players</a>
-            </div>
-        </div>
-    </nav>
+                <button
+                    class="navbar-toggler"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#mainNav"
+                    aria-controls="mainNav"
+                    aria-expanded="false"
+                    aria-label="Toggle navigation"
+                >
+                    <span class="navbar-toggler-icon"></span>
+                </button>
 
-    <div class="container mt-4">
-
-        <!-- Team Header -->
-        <div class="mb-4">
-            <h1 id="team-name">Loading Team...</h1>
-            <p id="team-position" class="text-muted">
-                Loading team information...
-            </p>
-        </div>
-
-        <!-- KPI Cards -->
-        <div class="row g-3 mb-4">
-
-            <div class="col-md-3">
-                <div class="card dashboard-card">
-                    <div class="card-body">
-                        <h6>Points</h6>
-                        <h2 id="team-points">-</h2>
-                    </div>
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
+                        <li class="nav-item">
+                            <a class="nav-link" href="index.html">League Table</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="fixtures.html">Fixtures &amp; Results</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" aria-current="page" href="teams.html">Teams</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="players.html">Player Stats</a>
+                        </li>
+                    </ul>
                 </div>
             </div>
+        </nav>
+    </header>
 
-            <div class="col-md-3">
-                <div class="card dashboard-card">
-                    <div class="card-body">
-                        <h6>Wins</h6>
-                        <h2 id="team-wins">-</h2>
-                    </div>
-                </div>
+    <main class="container page">
+        <p class="back-link">
+            <a href="teams.html">← All teams</a>
+        </p>
+
+        <section class="panel team-hero" aria-labelledby="team-name">
+            <div>
+                <p class="eyebrow">2026/27 Season</p>
+                <h1 id="team-name" class="page-title">Loading team…</h1>
+                <p id="team-position" class="team-hero-meta">Loading team information…</p>
             </div>
 
-            <div class="col-md-3">
-                <div class="card dashboard-card">
-                    <div class="card-body">
-                        <h6>Goals Scored</h6>
-                        <h2 id="team-goals">-</h2>
-                    </div>
+            <div class="team-hero-form">
+                <span class="team-hero-label">Recent form</span>
+                <div id="team-form">
+                    <span class="form-empty">–</span>
                 </div>
             </div>
+        </section>
 
-            <div class="col-md-3">
-                <div class="card dashboard-card">
-                    <div class="card-body">
-                        <h6>Win Percentage</h6>
-                        <h2 id="team-win-percentage">-</h2>
-                    </div>
+        <p id="team-status" class="page-status" role="status" hidden></p>
+
+        <div class="content-grid">
+            <section class="panel" aria-labelledby="performance-title">
+                <div class="panel-head">
+                    <h2 id="performance-title" class="panel-title panel-title-sm">Team Performance</h2>
                 </div>
-            </div>
 
-        </div>
-
-        <!-- Detailed Statistics -->
-        <div class="card shadow-sm p-4">
-            <h4 class="mb-3">Team Performance</h4>
-
-            <div class="table-responsive">
-                <table class="table">
+                <table class="stats-table detail-table">
                     <tbody>
                         <tr>
-                            <th>Played</th>
-                            <td id="team-played">-</td>
+                            <th scope="row">League position</th>
+                            <td id="team-position-table">–</td>
                         </tr>
                         <tr>
-                            <th>Draws</th>
-                            <td id="team-drawn">-</td>
+                            <th scope="row">Points</th>
+                            <td id="team-points">–</td>
                         </tr>
                         <tr>
-                            <th>Losses</th>
-                            <td id="team-lost">-</td>
+                            <th scope="row">Played</th>
+                            <td id="team-played">–</td>
                         </tr>
                         <tr>
-                            <th>Goals Conceded</th>
-                            <td id="team-conceded">-</td>
+                            <th scope="row">Won</th>
+                            <td id="team-wins">–</td>
                         </tr>
                         <tr>
-                            <th>Goal Difference</th>
-                            <td id="team-difference">-</td>
+                            <th scope="row">Drawn</th>
+                            <td id="team-drawn">–</td>
                         </tr>
                         <tr>
-                            <th>Goals Per Match</th>
-                            <td id="team-goals-per-match">-</td>
+                            <th scope="row">Lost</th>
+                            <td id="team-lost">–</td>
                         </tr>
                         <tr>
-                            <th>Recent Form</th>
-                            <td id="team-form">-</td>
+                            <th scope="row">Goals for</th>
+                            <td id="team-goals">–</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Goals against</th>
+                            <td id="team-conceded">–</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Goal difference</th>
+                            <td id="team-difference">–</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Win percentage</th>
+                            <td id="team-win-percentage">–</td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Goals per match</th>
+                            <td id="team-goals-per-match">–</td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </section>
+
+            <section class="panel" aria-labelledby="squad-title">
+                <div class="panel-head">
+                    <h2 id="squad-title" class="panel-title panel-title-sm">Squad Statistics</h2>
+                    <span id="squad-status" class="status-text" role="status">Loading…</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="stats-table" aria-describedby="squad-status">
+                        <thead>
+                            <tr>
+                                <th scope="col">Player</th>
+                                <th scope="col" class="col-num" title="Appearances">Apps</th>
+                                <th scope="col" class="col-num" title="Minutes">Mins</th>
+                                <th scope="col" class="col-num">Goals</th>
+                                <th scope="col" class="col-num">Assists</th>
+                                <th scope="col" class="col-num" title="Goals + Assists">G+A</th>
+                                <th scope="col" class="col-num" title="Expected Goals">xG</th>
+                            </tr>
+                        </thead>
+                        <tbody id="squad-body">
+                            <tr>
+                                <td colspan="7" class="empty-cell">Loading squad…</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
+    </main>
 
-        <p id="team-status" class="mt-3 text-muted"></p>
-
-        <!-- Squad -->
-        <div class="card shadow-sm p-4 mt-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Squad Statistics</h4>
-                <span id="squad-status" class="text-muted small"></span>
-            </div>
-
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Player</th>
-                            <th>Apps</th>
-                            <th>Mins</th>
-                            <th>Goals</th>
-                            <th>Assists</th>
-                            <th>G+A</th>
-                            <th>xG</th>
-                        </tr>
-                    </thead>
-                    <tbody id="squad-body"></tbody>
-                </table>
-            </div>
-        </div>
-
-    </div>
-
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="config.js"></script>
     <script src="team-logo.js"></script>
+    <script src="common.js"></script>
     <script src="team.js"></script>
 
 </body>
+
 </html>

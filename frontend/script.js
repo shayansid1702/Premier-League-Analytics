@@ -1,217 +1,95 @@
-
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_URL = `${API_BASE}/api/standings`;
+const STANDINGS_URL = `${API_BASE}/api/standings`;
 
-let pointsChart = null;
-let goalsChart = null;
+const standingsBody = document.getElementById("standings-body");
+const statusEl = document.getElementById("status");
 
-async function loadDashboard() {
+const { escapeHtml, teamLogoHtml, formHtml, signed, skeletonRows, errorRow } = window.PL;
 
-    const status = document.getElementById("status");
-    const tableBody = document.getElementById("standings-body");
+const COLUMN_COUNT = 11;
+
+function zoneClass(position, totalTeams) {
+    if (position <= 4) {
+        return "zone-top";
+    }
+    if (position > totalTeams - 3) {
+        return "zone-bottom";
+    }
+    return "";
+}
+
+function renderTeamRow(team, totalTeams) {
+    const position = Number(team.position);
+    const goalDifference = Number(team.goal_difference ?? 0);
+    const gdClass = goalDifference > 0 ? "gd-positive" : goalDifference < 0 ? "gd-negative" : "";
+
+    return `
+        <tr class="${zoneClass(position, totalTeams)}">
+            <td class="col-pos">${escapeHtml(team.position)}</td>
+            <td class="col-team">
+                <div class="team-cell">
+                    ${teamLogoHtml(team.team_name, "team-logo")}
+                    <a
+                        class="team-link"
+                        href="team.html?id=${encodeURIComponent(team.team_id)}"
+                    >${escapeHtml(team.team_name)}</a>
+                </div>
+            </td>
+            <td class="col-num">${escapeHtml(team.played)}</td>
+            <td class="col-num col-extra">${escapeHtml(team.won)}</td>
+            <td class="col-num col-extra">${escapeHtml(team.drawn)}</td>
+            <td class="col-num col-extra">${escapeHtml(team.lost)}</td>
+            <td class="col-num col-extra">${escapeHtml(team.goals_for)}</td>
+            <td class="col-num col-extra">${escapeHtml(team.goals_against)}</td>
+            <td class="col-num ${gdClass}">${escapeHtml(signed(goalDifference))}</td>
+            <td class="col-num col-pts">${escapeHtml(team.points)}</td>
+            <td class="col-form">${formHtml(team.form)}</td>
+        </tr>
+    `;
+}
+
+async function loadStandings() {
+    standingsBody.innerHTML = skeletonRows(10, COLUMN_COUNT);
+    statusEl.textContent = "Loading…";
 
     try {
-
-        // Fetch data from FastAPI
-        const response = await fetch(API_URL);
+        const response = await fetch(STANDINGS_URL);
 
         if (!response.ok) {
-            throw new Error("Unable to retrieve standings");
+            throw new Error(`Unable to retrieve standings (${response.status})`);
         }
 
         const result = await response.json();
-        const teams = result.standings;
+
+        // Always show the table sorted by league position.
+        const teams = [...(result.standings || [])].sort(
+            (a, b) => Number(a.position) - Number(b.position)
+        );
 
         if (!teams.length) {
-            throw new Error("No standings data available");
+            standingsBody.innerHTML = `
+                <tr>
+                    <td colspan="${COLUMN_COUNT}" class="empty-cell">
+                        <p class="empty-title">No standings data available.</p>
+                        <p class="empty-text">Run the standings pipeline to populate the table.</p>
+                    </td>
+                </tr>
+            `;
+            statusEl.textContent = "";
+            return;
         }
 
-        // -------------------------
-        // 1. KPI CARDS
-        // -------------------------
+        standingsBody.innerHTML = teams
+            .map(team => renderTeamRow(team, teams.length))
+            .join("");
 
-        const leader = [...teams].sort(
-            (a, b) => b.points - a.points
-        )[0];
-
-        const highestGoals = [...teams].sort(
-            (a, b) => b.goals_for - a.goals_for
-        )[0];
-
-        document.getElementById("total-teams").textContent =
-            teams.length;
-
-        document.getElementById("league-leader").textContent =
-            leader.team_name;
-
-        document.getElementById("highest-points").textContent =
-            leader.points;
-
-        document.getElementById("most-goals").textContent =
-            `${highestGoals.team_name} (${highestGoals.goals_for})`;
-
-
-        // -------------------------
-        // 2. POINTS CHART
-        // -------------------------
-
-        const topPoints = [...teams]
-            .sort((a, b) => b.points - a.points)
-            .slice(0, 5);
-
-        if (pointsChart) {
-            pointsChart.destroy();
-        }
-
-        pointsChart = new Chart(
-            document.getElementById("pointsChart"),
-            {
-                type: "bar",
-
-                data: {
-                    labels: topPoints.map(team => team.team_name),
-
-                    datasets: [{
-                        label: "Points",
-                        data: topPoints.map(team => team.points),
-                        backgroundColor: "#37003c",
-                        borderRadius: 6
-                    }]
-                },
-
-                options: {
-                    responsive: true,
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            }
-        );
-
-
-        // -------------------------
-        // 3. GOALS CHART
-        // -------------------------
-
-        const topGoals = [...teams]
-            .sort((a, b) => b.goals_for - a.goals_for)
-            .slice(0, 5);
-
-        if (goalsChart) {
-            goalsChart.destroy();
-        }
-
-        goalsChart = new Chart(
-            document.getElementById("goalsChart"),
-            {
-                type: "bar",
-
-                data: {
-                    labels: topGoals.map(team => team.team_name),
-
-                    datasets: [{
-                        label: "Goals Scored",
-                        data: topGoals.map(team => team.goals_for),
-                        backgroundColor: "#00ff87",
-                        borderRadius: 6
-                    }]
-                },
-
-                options: {
-                    indexAxis: "y",
-                    responsive: true,
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    },
-                    scales: {
-                        x: {
-                            beginAtZero: true
-                        }
-                    }
-                }
-            }
-        );
-
-
-        // -------------------------
-        // 4. STANDINGS TABLE
-        // -------------------------
-
-// -------------------------
-// 4. STANDINGS TABLE
-// -------------------------
-
-tableBody.innerHTML = teams.map(team => {
-
-    // Safely get the team logo
-    const logoUrl =
-        typeof teamLogos !== "undefined"
-            ? teamLogos[team.team_name]
-            : "";
-
-    // Safely generate form badges
-    const formHTML = (team.form || "")
-        .split("-")
-        .filter(result => result)
-        .map(result => `
-            <span class="form-badge form-${result}">
-                ${result}
-            </span>
-        `)
-        .join("");
-
-    return `
-        <tr>
-            <td>${team.position}</td>
-
-            <td>
-                <a href="team.html?id=${encodeURIComponent(team.team_id)}"
-                   class="team-link">
-
-                    ${logoUrl ? `
-                        <img
-                            src="${logoUrl}"
-                            alt="${team.team_name}"
-                            class="team-logo"
-                        >
-                    ` : ""}
-
-                    ${team.team_name}
-                </a>
-            </td>
-
-            <td>${team.played}</td>
-            <td>${team.won}</td>
-            <td>${team.drawn}</td>
-            <td>${team.lost}</td>
-            <td>${team.goals_for}</td>
-            <td>${team.goals_against}</td>
-            <td>${team.goal_difference}</td>
-            <td><strong>${team.points}</strong></td>
-            <td>${formHTML}</td>
-        </tr>
-    `;
-}).join("");
-
-        status.textContent = `${result.count} teams loaded`;
-
+        statusEl.textContent = "";
     } catch (error) {
-
-        console.error("Dashboard Error:", error);
-
-        status.textContent = "Unable to load dashboard";
-
+        console.error("Standings Error:", error);
+        standingsBody.innerHTML = errorRow(COLUMN_COUNT, "Unable to load the league table.");
+        standingsBody.querySelector(".btn-retry")?.addEventListener("click", loadStandings);
+        statusEl.textContent = "Error";
     }
 }
 
-// Load dashboard
-loadDashboard();
+loadStandings();
