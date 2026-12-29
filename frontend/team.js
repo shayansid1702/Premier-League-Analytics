@@ -1,10 +1,22 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
-const { escapeHtml, teamLogoHtml, formHtml, ordinal, signed, formatNumber, errorRow } = window.PL;
+const {
+    escapeHtml,
+    teamLogoHtml,
+    formHtml,
+    ordinal,
+    signed,
+    formatNumber,
+    skeletonRows,
+    errorRow,
+    fixtureRowHtml
+} = window.PL;
 
 // Get the selected team's ID from the URL.
 const params = new URLSearchParams(window.location.search);
 const teamId = params.get("id");
+
+const FIXTURE_COLUMNS = 5;
 
 function setText(id, value) {
     const element = document.getElementById(id);
@@ -21,15 +33,63 @@ function playerName(player) {
     );
 }
 
+function kickoffTime(value) {
+    const date = new Date(String(value || "").replace(" ", "T"));
+    return Number.isNaN(date.getTime()) ? 0 : date.getTime();
+}
+
+async function loadTeamFixtures(id) {
+    const fixturesBody = document.getElementById("team-fixtures-body");
+    const fixturesStatus = document.getElementById("team-fixtures-status");
+
+    fixturesBody.innerHTML = skeletonRows(8, FIXTURE_COLUMNS);
+    fixturesStatus.textContent = "Loading…";
+
+    try {
+        const response = await fetch(`${API_BASE}/api/fixtures`);
+
+        if (!response.ok) {
+            throw new Error(`Unable to fetch fixtures (${response.status})`);
+        }
+
+        const data = await response.json();
+
+        const fixtures = (data.fixtures || [])
+            .filter(match => match.home_team_id === id || match.away_team_id === id)
+            .sort((a, b) => kickoffTime(b.kickoff_at) - kickoffTime(a.kickoff_at));
+
+        fixturesStatus.textContent = `${fixtures.length} ${fixtures.length === 1 ? "match" : "matches"}`;
+
+        if (!fixtures.length) {
+            fixturesBody.innerHTML = `
+                <tr>
+                    <td colspan="${FIXTURE_COLUMNS}" class="empty-cell">
+                        <p class="empty-title">No fixtures available for this team.</p>
+                        <p class="empty-text">Run the fixtures pipeline to populate the schedule.</p>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        fixturesBody.innerHTML = fixtures
+            .map(match => fixtureRowHtml(match, { perspectiveTeamId: id }))
+            .join("");
+    } catch (error) {
+        console.error("Team Fixtures Error:", error);
+        fixturesStatus.textContent = "Unable to load fixtures";
+        fixturesBody.innerHTML = errorRow(FIXTURE_COLUMNS, "Unable to load fixtures.");
+        fixturesBody.querySelector(".btn-retry")?.addEventListener("click", () => {
+            loadTeamFixtures(id);
+        });
+    }
+}
+
 async function loadSquad(id) {
     const squadBody = document.getElementById("squad-body");
     const squadStatus = document.getElementById("squad-status");
 
-    squadBody.innerHTML = `
-        <tr>
-            <td colspan="7" class="empty-cell">Loading squad…</td>
-        </tr>
-    `;
+    squadBody.innerHTML = skeletonRows(8, 7);
     squadStatus.textContent = "Loading…";
 
     try {
@@ -79,18 +139,27 @@ async function loadSquad(id) {
     }
 }
 
+function clearTeamContent() {
+    const fixturesBody = document.getElementById("team-fixtures-body");
+    const squadBody = document.getElementById("squad-body");
+
+    fixturesBody.innerHTML = "";
+    squadBody.innerHTML = "";
+    document.getElementById("team-fixtures-status").textContent = "";
+    document.getElementById("squad-status").textContent = "";
+}
+
 async function loadTeamDetails() {
     const status = document.getElementById("team-status");
     const teamNameEl = document.getElementById("team-name");
     const teamPositionEl = document.getElementById("team-position");
     const teamFormEl = document.getElementById("team-form");
-    const squadBody = document.getElementById("squad-body");
 
     if (!teamId) {
         teamNameEl.textContent = "Team not found";
-        teamPositionEl.textContent = "No team selected. Return to the Teams page to choose a club.";
-        squadBody.innerHTML = "";
-        document.getElementById("squad-status").textContent = "";
+        teamPositionEl.textContent = "No team selected. Return to the League Table and choose a club.";
+        teamFormEl.innerHTML = '<span class="form-empty">–</span>';
+        clearTeamContent();
         return;
     }
 
@@ -129,14 +198,14 @@ async function loadTeamDetails() {
 
         document.title = `${team.team_name} | Premier League Analytics`;
 
+        loadTeamFixtures(teamId);
         loadSquad(teamId);
     } catch (error) {
         console.error("Team Details Error:", error);
         teamNameEl.textContent = "Team not found";
         teamPositionEl.textContent = "";
         teamFormEl.innerHTML = '<span class="form-empty">–</span>';
-        squadBody.innerHTML = "";
-        document.getElementById("squad-status").textContent = "";
+        clearTeamContent();
         status.hidden = false;
         status.textContent = "Unable to load team statistics. The team may not exist or the API may be unavailable.";
     }

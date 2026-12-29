@@ -49,9 +49,6 @@
                             <a class="nav-link active" aria-current="page" href="fixtures.html">Fixtures &amp; Results</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" href="teams.html">Teams</a>
-                        </li>
-                        <li class="nav-item">
                             <a class="nav-link" href="players.html">Player Stats</a>
                         </li>
                     </ul>
@@ -66,7 +63,7 @@
                 <p class="eyebrow">2026/27 Season</p>
                 <h1 class="page-title">Fixtures &amp; Results</h1>
             </div>
-            <p class="page-sub">Every match of the season, with scores and kickoff times.</p>
+            <p class="page-sub">Every match of the season in one compact list, with scores and kickoff times.</p>
         </div>
 
         <section class="panel" aria-label="Fixtures and results">
@@ -90,10 +87,23 @@
                 <span id="fixtures-status" class="status-text controls-status" role="status">Loading fixtures…</span>
             </div>
 
-            <div id="fixturesContainer" class="fixtures-grid">
-                <div class="grid-message">
-                    <p class="loading-text">Loading fixtures…</p>
-                </div>
+            <div class="table-wrap">
+                <table class="fixtures-table" aria-describedby="fixtures-status">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="fx-col-date">Date</th>
+                            <th scope="col" class="fx-col-home">Home</th>
+                            <th scope="col" class="fx-col-score">Score</th>
+                            <th scope="col" class="fx-col-away">Away</th>
+                            <th scope="col" class="fx-col-status">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fixtures-body">
+                        <tr>
+                            <td colspan="5" class="empty-cell">Loading fixtures…</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
     </main>

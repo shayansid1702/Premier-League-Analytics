@@ -108,6 +108,84 @@
         `;
     }
 
+    function formatKickoff(value) {
+        const raw = String(value || "").trim();
+        const date = new Date(raw.replace(" ", "T"));
+
+        if (Number.isNaN(date.getTime())) {
+            return { dayMonth: raw || "Date TBC", year: "", time: "", full: raw || "Date TBC" };
+        }
+
+        const dayMonth = date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        const year = date.toLocaleDateString("en-GB", { year: "numeric" });
+        const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+        return { dayMonth, year, time, full: `${dayMonth} ${year}` };
+    }
+
+    function fixtureTeamHtml(teamName, teamId, side) {
+        const safeName = escapeHtml(teamName || "TBC");
+        const logo = teamLogoHtml(teamName, "team-logo team-logo-sm", true);
+        const name = teamId
+            ? `<a class="fx-team-name" href="team.html?id=${encodeURIComponent(teamId)}" title="${safeName}">${safeName}</a>`
+            : `<span class="fx-team-name" title="${safeName}">${safeName}</span>`;
+        const inner = side === "home" ? `${name}${logo}` : `${logo}${name}`;
+
+        return `<span class="fx-team-inner">${inner}</span>`;
+    }
+
+    // Renders one compact match row for the fixtures tables.
+    // Pass options.perspectiveTeamId to show W/D/L from that team's point of view.
+    function fixtureRowHtml(match, options = {}) {
+        const isFinished = match.status === "final";
+        const kickoff = formatKickoff(match.kickoff_at);
+        const homeScore = match.home_score ?? 0;
+        const awayScore = match.away_score ?? 0;
+
+        const scoreHtml = isFinished
+            ? `<span class="fx-score-box" aria-label="Final score ${escapeHtml(homeScore)} to ${escapeHtml(awayScore)}">${escapeHtml(homeScore)}<span class="fx-score-sep" aria-hidden="true">–</span>${escapeHtml(awayScore)}</span>`
+            : '<span class="fx-score-box is-vs">vs</span>';
+
+        let statusHtml;
+
+        if (options.perspectiveTeamId) {
+            const isHome = match.home_team_id === options.perspectiveTeamId;
+            const isAway = match.away_team_id === options.perspectiveTeamId;
+
+            if (isFinished && (isHome || isAway)) {
+                const teamScore = Number(isHome ? homeScore : awayScore) || 0;
+                const opponentScore = Number(isHome ? awayScore : homeScore) || 0;
+                const outcome = teamScore > opponentScore ? "W" : teamScore < opponentScore ? "L" : "D";
+                const labels = { W: "Win", D: "Draw", L: "Loss" };
+
+                statusHtml = `<span class="outcome-pill outcome-${outcome}" title="${labels[outcome]}" aria-label="${labels[outcome]}">${outcome}</span>`;
+            } else {
+                const label = String(match.status || "Upcoming").replace(/^\w/, letter => letter.toUpperCase());
+                statusHtml = `<span class="fixture-badge is-upcoming">${escapeHtml(label)}</span>`;
+            }
+        } else if (isFinished) {
+            statusHtml = '<span class="fixture-badge">FT</span>';
+        } else {
+            const label = String(match.status || "Upcoming").replace(/^\w/, letter => letter.toUpperCase());
+            statusHtml = `<span class="fixture-badge is-upcoming">${escapeHtml(label)}</span>`;
+        }
+
+        const searchText = `${match.home_team || ""} ${match.away_team || ""}`.trim();
+
+        return `
+            <tr class="fixture-row" title="${escapeHtml(searchText)}">
+                <td class="fx-date">
+                    <span class="fx-date-main">${escapeHtml(kickoff.dayMonth)}${kickoff.year ? ` <span class="fx-date-year">${escapeHtml(kickoff.year)}</span>` : ""}</span>
+                    ${kickoff.time ? `<span class="fx-date-time">${escapeHtml(kickoff.time)}</span>` : ""}
+                </td>
+                <td class="fx-team fx-home">${fixtureTeamHtml(match.home_team, match.home_team_id, "home")}</td>
+                <td class="fx-score">${scoreHtml}</td>
+                <td class="fx-team fx-away">${fixtureTeamHtml(match.away_team, match.away_team_id, "away")}</td>
+                <td class="fx-status">${statusHtml}</td>
+            </tr>
+        `;
+    }
+
     window.PL = {
         escapeHtml,
         teamLogoUrl,
@@ -118,6 +196,8 @@
         signed,
         formatNumber,
         skeletonRows,
-        errorRow
+        errorRow,
+        formatKickoff,
+        fixtureRowHtml
     };
 })();
