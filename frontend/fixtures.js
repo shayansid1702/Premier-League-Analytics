@@ -18,6 +18,7 @@ const statusFilter = document.getElementById("statusFilter");
 
 let allFixtures = [];
 let requestSeq = 0;
+let hasAnchoredToUpcoming = false;
 
 async function fetchJson(url) {
     const response = await fetch(url);
@@ -97,9 +98,55 @@ function applyFilters() {
             }
             return true;
         })
-        .sort((a, b) => kickoffTime(b.kickoff_at) - kickoffTime(a.kickoff_at));
+        .sort((a, b) => {
+            const diff = kickoffTime(a.kickoff_at) - kickoffTime(b.kickoff_at);
+            return diff || String(a.fixture_id || "").localeCompare(String(b.fixture_id || ""));
+        });
 
     displayFixtures(fixtures);
+}
+
+function isFinal(match) {
+    return String(match.status || "").toLowerCase() === "final";
+}
+
+function sectionHeaderHtml(title, subtitle, count, tone, id = "") {
+    const idAttr = id ? ` id="${escapeHtml(id)}"` : "";
+    return `
+        <div class="fixture-section-head is-${escapeHtml(tone)}"${idAttr}>
+            <div class="fixture-section-main">
+                <h2 class="fixture-section-title">${escapeHtml(title)}</h2>
+                <span class="fixture-section-count">${count} ${count === 1 ? "match" : "matches"}</span>
+            </div>
+            <p class="fixture-section-sub">${escapeHtml(subtitle)}</p>
+        </div>
+    `;
+}
+
+function anchorToUpcoming() {
+    if (hasAnchoredToUpcoming) {
+        return;
+    }
+
+    const anchor = document.getElementById("upcoming-fixtures");
+    if (!anchor) {
+        // No scheduled fixtures in view; keep the normal top-of-page position.
+        return;
+    }
+
+    hasAnchoredToUpcoming = true;
+
+    const topbar = document.querySelector(".topbar");
+    const offset = (topbar?.getBoundingClientRect().height || 0) + 16;
+    const targetTop = Math.max(0, anchor.getBoundingClientRect().top + window.scrollY - offset);
+
+    // Instantly anchor the viewport on the current/upcoming section without
+    // fighting the page's smooth-scroll preference.
+    const root = document.documentElement;
+    const previousBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo(0, targetTop);
+    root.style.scrollBehavior = previousBehavior;
 }
 
 function displayFixtures(fixtures) {
@@ -115,7 +162,37 @@ function displayFixtures(fixtures) {
         return;
     }
 
-    fixturesGrid.innerHTML = fixtures.map(match => matchCardHtml(match)).join("");
+    const previousResults = fixtures.filter(isFinal);
+    const upcomingFixtures = fixtures.filter(match => !isFinal(match));
+
+    let html = "";
+
+    if (previousResults.length) {
+        html += sectionHeaderHtml(
+            "Previous results",
+            "Scroll up for earlier results; the latest results sit just above the current fixtures.",
+            previousResults.length,
+            "previous"
+        );
+        html += previousResults.map(match => matchCardHtml(match)).join("");
+    }
+
+    if (upcomingFixtures.length) {
+        html += sectionHeaderHtml(
+            "Current & upcoming fixtures",
+            "Scroll down for the next fixtures in the schedule.",
+            upcomingFixtures.length,
+            "upcoming",
+            "upcoming-fixtures"
+        );
+        html += upcomingFixtures.map(match => matchCardHtml(match)).join("");
+    }
+
+    fixturesGrid.innerHTML = html;
+
+    if (!hasAnchoredToUpcoming) {
+        requestAnimationFrame(anchorToUpcoming);
+    }
 }
 
 async function loadFixtures() {

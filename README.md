@@ -14,7 +14,7 @@ orchestrated with **Apache Airflow**. Everything runs locally or with Docker.
 |------|--------------|
 | Layout | Shared dark navy design with purple and neon-green accents, a collapsible sidebar and responsive navigation |
 | League Table | Homepage standings with season selector: position, team crest and name, Played, Won, Drawn, Lost, Goals For, Goals Against, Goal Difference and Points; Champions League, Europa League and relegation zones highlighted; clickable team names |
-| Fixtures & Results | Match-card grid with home/away crests, score or VS, date/time (UTC), status and derived matchweek; filter by matchweek, team and match status |
+| Fixtures & Results | Chronological match-card timeline anchored on the current/upcoming fixtures: scroll up for previous results and down for next fixtures. Cards show home/away crests, score or VS, date/time (UTC), status and derived matchweek; filter by matchweek, team and match status |
 | Team Statistics | Team selector showing crest, league position, played, W/D/L, goals scored, goals conceded, goal difference, total points and recent form badges, plus the club's fixtures and squad |
 | Player Statistics | Paginated table with Player, Team, Goals, Assists, Yellow cards and Red cards; player search, team filter and sortable columns |
 | Player details | Full season stat sheet including per-90 and expected-goal metrics |
