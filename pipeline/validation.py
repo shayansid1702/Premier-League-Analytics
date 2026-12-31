@@ -36,6 +36,12 @@ KNOWN_FIXTURE_STATUSES = {
     "suspended",
 }
 
+# The Premier League is a 20-club competition; valid table positions are
+# positive integers in this range.
+MAX_LEAGUE_POSITION = 20
+
+PAGINATED_PIPELINES = {"fixtures", "players"}
+
 STANDINGS_NONNEGATIVE_FIELDS = (
     "played",
     "won",
@@ -281,6 +287,8 @@ def _check_nonnegative_fields(
     fields: tuple[str, ...],
     pipeline: str,
     add: Callable[..., ValidationIssue],
+    *,
+    integer: bool = False,
 ) -> None:
     for field in fields:
         raw = row.get(field)
@@ -294,6 +302,13 @@ def _check_nonnegative_fields(
                 OUTCOME_REJECTED,
                 f"{field} is not a valid number: {raw!r}",
             )
+        elif integer and parsed != parsed.to_integral_value():
+            add(
+                f"{pipeline}.invalid_{field}",
+                SEVERITY_CRITICAL,
+                OUTCOME_REJECTED,
+                f"{field} must be an integer (got {raw!r})",
+            )
         elif parsed < 0:
             add(
                 f"{pipeline}.negative_{field}",
@@ -301,6 +316,23 @@ def _check_nonnegative_fields(
                 OUTCOME_REJECTED,
                 f"{field} must not be negative (got {raw!r})",
             )
+
+
+def _pagination_complete(pagination: Any) -> bool:
+    if not isinstance(pagination, dict):
+        return False
+    if pagination.get("complete") is False:
+        return False
+    has_more = pagination.get("has_more")
+    next_cursor = pagination.get("next_cursor")
+    pages = pagination.get("pages")
+    if has_more is not False or next_cursor:
+        return False
+    if pages is not None and (
+        not isinstance(pages, int) or isinstance(pages, bool) or pages < 1
+    ):
+        return False
+    return "complete" not in pagination or pagination.get("complete") is True
 
 
 def _validate_fixture(
@@ -367,7 +399,7 @@ def _validate_fixture(
         )
 
     _check_nonnegative_fields(
-        row, ("home_score", "away_score"), "fixtures", add
+        row, ("home_score", "away_score"), "fixtures", add, integer=True
     )
 
     home_score = row.get("home_score")
@@ -431,24 +463,39 @@ def _validate_standings_row(
             "season is required",
         )
 
-    position = _decimal_or_none(row.get("position"))
-    if row.get("position") is None:
+    position_raw = row.get("position")
+    position = _decimal_or_none(position_raw)
+    if position_raw is None or (
+        isinstance(position_raw, str) and position_raw.strip() == ""
+    ):
         add(
             "standings.missing_position",
             SEVERITY_CRITICAL,
             OUTCOME_REJECTED,
             "position is required",
         )
-    elif position is None or position < 1:
+    elif (
+        position is None
+        or position != position.to_integral_value()
+        or position < 1
+        or position > MAX_LEAGUE_POSITION
+    ):
         add(
             "standings.invalid_position",
             SEVERITY_CRITICAL,
             OUTCOME_REJECTED,
-            f"position must be a positive integer (got {row.get('position')!r})",
+            (
+                "position must be an integer between 1 and "
+                f"{MAX_LEAGUE_POSITION} (got {position_raw!r})"
+            ),
         )
 
     _check_nonnegative_fields(
-        row, STANDINGS_NONNEGATIVE_FIELDS, "standings", add
+        row,
+        STANDINGS_NONNEGATIVE_FIELDS,
+        "standings",
+        add,
+        integer=True,
     )
 
     numbers = {
@@ -517,13 +564,13 @@ def _validate_player_row(
     if _is_blank(row.get("team_id")):
         add(
             "players.missing_team_id",
-            SEVERITY_WARNING,
-            OUTCOME_WARNING,
-            "team_id is missing; row accepted",
+            SEVERITY_CRITICAL,
+            OUTCOME_REJECTED,
+            "team_id is required",
         )
 
     _check_nonnegative_fields(
-        row, PLAYER_NONNEGATIVE_INT_FIELDS, "players", add
+        row, PLAYER_NONNEGATIVE_INT_FIELDS, "players", add, integer=True
     )
     _check_nonnegative_fields(
         row, PLAYER_NONNEGATIVE_DECIMAL_FIELDS, "players", add
@@ -552,13 +599,19 @@ _VALIDATORS = {
 
 
 def validate_rows(
-    pipeline: str, rows: list[dict[str, Any]]
+    pipeline: str,
+    rows: list[dict[str, Any]],
+    *,
+    pagination: dict[str, Any] | None = None,
 ) -> ValidationResult:
     """Validate a pipeline's transformed rows.
 
     Record-level critical issues reject only the affected rows. Warnings keep
-    the row. If every non-empty input row is rejected, a fatal dataset issue is
-    added so the load aborts instead of advancing the watermark with no data.
+    the row. Duplicate stable keys are critical and every copy is rejected.
+    If every non-empty input row is rejected, a fatal dataset issue is added so
+    the load aborts instead of advancing the watermark with no data. When
+    pagination metadata is supplied for a paginated pipeline it must prove the
+    extractor reached the final page; otherwise a fatal issue aborts the load.
     """
     if pipeline not in _VALIDATORS:
         raise ValueError(f"Unknown pipeline for validation: {pipeline}")
@@ -577,7 +630,6 @@ def validate_rows(
         if key is not None:
             duplicate_counts[key] = duplicate_counts.get(key, 0) + 1
 
-    seen_keys: set[str] = set()
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             issue = ValidationIssue(
@@ -613,16 +665,18 @@ def validate_rows(
             return issue
 
         duplicate_key = _key_for_duplicate_check(pipeline, row)
-        if duplicate_key is not None:
-            if duplicate_key in seen_keys:
-                add_issue(
-                    f"{pipeline}.duplicate_key",
-                    SEVERITY_WARNING,
-                    OUTCOME_WARNING,
-                    f"duplicate stable key in snapshot: {duplicate_key}",
-                )
-            else:
-                seen_keys.add(duplicate_key)
+        if duplicate_key is not None and duplicate_counts.get(duplicate_key, 0) > 1:
+            label = {
+                "fixtures": "fixture ID",
+                "players": "player-season record",
+                "standings": "team-season record",
+            }.get(pipeline, "stable key")
+            add_issue(
+                f"{pipeline}.duplicate_key",
+                SEVERITY_CRITICAL,
+                OUTCOME_REJECTED,
+                f"duplicate {label} in snapshot: {duplicate_key}",
+            )
 
         validator(row, target_table, add_issue)
         issues.extend(row_issues)
@@ -651,6 +705,28 @@ def validate_rows(
             fatal=True,
         )
         issues.append(fatal_issue)
+
+    if pipeline in PAGINATED_PIPELINES and pagination is not None:
+        if not _pagination_complete(pagination):
+            has_more = pagination.get("has_more") if isinstance(pagination, dict) else None
+            next_cursor = (
+                pagination.get("next_cursor") if isinstance(pagination, dict) else None
+            )
+            issues.append(
+                ValidationIssue(
+                    rule_name=f"{pipeline}.incomplete_pagination",
+                    severity=SEVERITY_CRITICAL,
+                    outcome=OUTCOME_FAILED,
+                    message=(
+                        "Extraction pagination is incomplete "
+                        f"(has_more={has_more!r}, "
+                        f"next_cursor={next_cursor!r}); "
+                        "refusing to load data"
+                    ),
+                    target_table=target_table,
+                    fatal=True,
+                )
+            )
 
     return ValidationResult(
         accepted_rows=accepted_rows,

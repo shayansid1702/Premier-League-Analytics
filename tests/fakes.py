@@ -156,9 +156,17 @@ def player_stats_payload(
     rows: list[dict[str, Any]],
     *,
     season_id: str = "csn_test",
+    has_more: bool = False,
+    next_cursor: str | None = None,
+    page_limit: int = 200,
 ) -> dict[str, Any]:
     return {
         "data": rows,
+        "pagination": {
+            "limit": page_limit,
+            "next_cursor": next_cursor,
+            "has_more": has_more,
+        },
         "meta": {"rows": len(rows), "season_id": season_id},
     }
 

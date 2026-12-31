@@ -5,8 +5,18 @@ from __future__ import annotations
 import pytest
 
 from pipeline.api_client import ApiError, PremierlyticsClient
-from pipeline.extractors import extract_fixtures, extract_player_stats
-from tests.fakes import ScriptedClient, fixture_row, fixtures_payload
+from pipeline.extractors import (
+    extract_fixtures,
+    extract_player_stats,
+    payload_pagination,
+)
+from tests.fakes import (
+    ScriptedClient,
+    fixture_row,
+    fixtures_payload,
+    player_stats_payload,
+    player_stats_row,
+)
 
 
 class _FakeResponse:
@@ -109,3 +119,81 @@ def test_player_pagination_rejects_repeated_cursor():
     )
     with pytest.raises(ApiError, match="repeated cursor"):
         extract_player_stats(client, "csn_test")
+
+
+def test_player_pagination_follows_cursor_until_last_page():
+    client = ScriptedClient(
+        [
+            {
+                "data": [player_stats_row("p1")],
+                "pagination": {"has_more": True, "next_cursor": "p2"},
+                "meta": {"season_id": "csn_test"},
+            },
+            {
+                "data": [player_stats_row("p2")],
+                "pagination": {"has_more": False, "next_cursor": None},
+                "meta": {"season_id": "csn_test"},
+            },
+        ]
+    )
+    result = extract_player_stats(client, "csn_test", page_limit=1)
+
+    assert [row["player"]["id"] for row in result["data"]] == ["p1", "p2"]
+    assert result["pagination"]["pages"] == 2
+    assert result["pagination"]["has_more"] is False
+    assert result["pagination"]["next_cursor"] is None
+    assert payload_pagination("players", result)["complete"] is True
+    assert client.calls[1][1]["cursor"] == "p2"
+
+
+def test_pagination_rejects_missing_cursor_and_missing_pagination():
+    fixtures = ScriptedClient(
+        [fixtures_payload([fixture_row("f1")], has_more=True, next_cursor=None)]
+    )
+    with pytest.raises(ApiError, match="without a cursor"):
+        extract_fixtures(fixtures, "csn_test")
+
+    players = ScriptedClient(
+        [{"data": [player_stats_row("p1")], "pagination": {"has_more": True}}]
+    )
+    with pytest.raises(ApiError, match="without a cursor"):
+        extract_player_stats(players, "csn_test")
+
+    missing = ScriptedClient([{"data": [fixture_row("f1")]}])
+    with pytest.raises(ApiError, match="missing or invalid 'pagination'"):
+        extract_fixtures(missing, "csn_test")
+
+
+def test_pagination_rejects_cycle_and_invalid_has_more_flag():
+    cycle = ScriptedClient(
+        [
+            fixtures_payload([fixture_row("f1")], has_more=True, next_cursor="c2"),
+            fixtures_payload([fixture_row("f2")], has_more=True, next_cursor="c3"),
+            fixtures_payload([fixture_row("f3")], has_more=True, next_cursor="c2"),
+        ]
+    )
+    with pytest.raises(ApiError, match="repeated cursor"):
+        extract_fixtures(cycle, "csn_test")
+
+    malformed = ScriptedClient(
+        [
+            {
+                "data": [player_stats_row("p1")],
+                "pagination": {"has_more": "yes", "next_cursor": "c2"},
+            }
+        ]
+    )
+    with pytest.raises(ApiError, match="invalid 'has_more'"):
+        extract_player_stats(malformed, "csn_test")
+
+
+def test_payload_pagination_requires_finished_final_page():
+    assert payload_pagination(
+        "fixtures", fixtures_payload([fixture_row("f1")])
+    )["complete"] is True
+    assert payload_pagination(
+        "fixtures",
+        fixtures_payload([fixture_row("f1")], has_more=True, next_cursor="c2"),
+    )["complete"] is False
+    assert payload_pagination("players", player_stats_payload([]))["complete"] is True
+    assert payload_pagination("players", {"data": []})["complete"] is False

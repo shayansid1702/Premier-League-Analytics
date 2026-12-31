@@ -12,9 +12,11 @@ from pipeline.api_client import ApiError
 from pipeline.db import db_transaction, fetch_all_dicts
 from pipeline.runner import extract_run, run_load, run_pipeline, run_transform
 from pipeline.transformers import TransformError
+from pipeline.validation import ValidationError
 from pipeline.watermarks import get_watermark
 from tests.fakes import (
     RoutingClient,
+    ScriptedClient,
     fixture_row,
     fixtures_payload,
     player_stats_payload,
@@ -301,6 +303,97 @@ def test_load_failure_rolls_back_rows_and_does_not_advance_watermark(
     watermark = _watermark(test_settings, "fixtures")
     assert watermark.watermark_utc == _naive(t2)
     assert watermark.last_run_id == retry["run_id"]
+
+
+@pytest.mark.parametrize(
+    ("pipeline", "responses"),
+    [
+        (
+            "fixtures",
+            [
+                fixtures_payload(
+                    [fixture_row("f1")], has_more=True, next_cursor="c2"
+                ),
+                fixtures_payload(
+                    [fixture_row("f2")], has_more=True, next_cursor="c2"
+                ),
+            ],
+        ),
+        (
+            "players",
+            [
+                {
+                    "data": [player_stats_row("p1")],
+                    "pagination": {"has_more": True, "next_cursor": "same"},
+                },
+                {
+                    "data": [player_stats_row("p2")],
+                    "pagination": {"has_more": True, "next_cursor": "same"},
+                },
+            ],
+        ),
+    ],
+)
+def test_pagination_failure_fails_task_and_saves_no_partial_dataset(
+    test_settings, pipeline, responses
+):
+    t1 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=UTC)
+
+    with pytest.raises(ApiError, match="repeated cursor"):
+        extract_run(
+            pipeline,
+            test_settings,
+            client=ScriptedClient(responses),
+            now=t1,
+        )
+
+    bronze_dir = test_settings.data_dir / "bronze"
+    assert not bronze_dir.exists() or list(bronze_dir.glob("*.json")) == []
+    assert not (
+        test_settings.data_dir / "manifests" / f"latest_{pipeline}_extract.json"
+    ).exists()
+
+    failed_logs = fetch_all_dicts(
+        test_settings,
+        """
+        SELECT status, current_stage, error_message
+        FROM etl_run_logs
+        WHERE pipeline_name = %s
+        ORDER BY started_at DESC
+        LIMIT 1
+        """,
+        (pipeline,),
+    )
+    assert len(failed_logs) == 1
+    assert failed_logs[0]["status"] == "failed"
+    assert failed_logs[0]["current_stage"] == "extract"
+    assert "repeated cursor" in failed_logs[0]["error_message"]
+
+
+def test_load_aborts_when_manifest_pagination_is_incomplete(test_settings):
+    client = RoutingClient(
+        {"fixtures": fixtures_payload([fixture_row("f1", status="scheduled")])}
+    )
+    t1 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=UTC)
+    extracted = extract_run("fixtures", test_settings, client=client, now=t1)
+    transformed = run_transform("fixtures", test_settings)
+    assert extracted["pagination"]["complete"] is True
+
+    transformed["pagination"] = {
+        "complete": False,
+        "has_more": True,
+        "next_cursor": "unfetched-page",
+        "pages": 1,
+    }
+    artifacts.save_manifest(test_settings, transformed)
+
+    with pytest.raises(ValidationError, match="pagination is incomplete"):
+        run_load("fixtures", test_settings)
+
+    assert fetch_all_dicts(test_settings, "SELECT COUNT(*) AS c FROM fixtures") == [
+        {"c": 0}
+    ]
+    assert _watermark(test_settings, "fixtures") is None
 
 
 def test_extract_failure_does_not_advance_watermark(test_settings):

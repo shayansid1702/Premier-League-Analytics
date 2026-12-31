@@ -1,4 +1,9 @@
-"""Extract player statistics from Premierlytics into Bronze."""
+"""Extract player statistics from Premierlytics into Bronze.
+
+Player-stat extraction uses the same strict cursor validation as fixtures.
+Missing, malformed or repeated cursors fail the extraction before any partial
+dataset is saved, allowing Airflow to retry the task.
+"""
 
 from pipeline.runner import run_extract
 

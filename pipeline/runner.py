@@ -14,7 +14,7 @@ from pipeline import (
     transformers,
     validation,
 )
-from pipeline.api_client import PremierlyticsClient
+from pipeline.api_client import ApiError, PremierlyticsClient
 from pipeline.config import Settings
 from pipeline.tables import PIPELINE_SPECS
 from pipeline.validation import ValidationError, make_failure_issue
@@ -91,6 +91,14 @@ def extract_run(
     try:
         api_client = client or build_client(settings)
         payload = extractors.extract_payload(pipeline, api_client, settings)
+        pagination = extractors.payload_pagination(pipeline, payload)
+        if not pagination.get("complete"):
+            raise ApiError(
+                f"{pipeline.capitalize()} extraction pagination is incomplete "
+                f"(has_more={pagination.get('has_more')!r}, "
+                f"next_cursor={pagination.get('next_cursor')!r}); "
+                "refusing to save a partial dataset"
+            )
         bronze_path = artifacts.write_bronze(settings, pipeline, run_id, payload)
 
         manifest: dict[str, Any] = {
@@ -102,6 +110,7 @@ def extract_run(
             "source_as_of": artifacts.to_iso(_source_as_of(pipeline, payload)),
             "bronze_path": bronze_path,
             "record_count": extractors.payload_record_count(pipeline, payload),
+            "pagination": pagination,
         }
         artifacts.save_manifest(settings, manifest)
         run_logging.update_run_stage(
@@ -210,7 +219,11 @@ def load_run(manifest: dict[str, Any], settings: Settings) -> dict[str, Any]:
             str(manifest["silver_path"]),
             PIPELINE_SPECS[pipeline],
         )
-        result = validation.validate_rows(pipeline, rows)
+        result = validation.validate_rows(
+            pipeline,
+            rows,
+            pagination=manifest.get("pagination"),
+        )
     except Exception as exc:
         _safe_record_issue(
             settings,

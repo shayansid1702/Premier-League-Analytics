@@ -232,8 +232,14 @@ How incremental loading works:
   updates `data/manifests/latest_<pipeline>_extract.json`.
 - Transform writes an immutable Silver CSV plus the canonical
   `data/silver/*_clean.csv`, then updates the manifest and stage pointer.
+- Extract validates pagination on every page (fixtures and player stats): a
+  missing/malformed pagination object, missing next cursor, repeated cursor or
+  cursor cycle raises `ApiError` before Bronze is written or the latest pointer
+  is moved. The Airflow task exits non-zero and retries; no partial dataset is
+  saved.
 - Load validates transformed rows, logs classification results, and rejects
-  rows with critical validation failures before any database write. Accepted
+  rows with critical validation failures before any database write. It also
+  requires paginated extracts to prove they reached the final page. Accepted
   rows are compared with MySQL using stable API identifiers — see
   [Data model](#data-model) — and only new or changed rows are upserted.
 - Rows missing from a later snapshot are never deleted, so historical results
@@ -544,14 +550,20 @@ Coverage includes:
 - omitted historical fixtures, players and standings seasons remaining intact
 - transactional rollback when the watermark update fails
 - extract and transform failures leaving the watermark untouched and logged
-- cursor pagination guards and retryable API errors
+- cursor pagination guards and retryable API errors, including repeated,
+  cyclic, missing and malformed cursors/pagination
+- pagination failures writing no Bronze artifact or latest pointer and failing
+  the extract run so Airflow can retry, for fixtures and player stats
+- incomplete-pagination manifests aborting the load before MySQL writes
 - multi-season standings retention and idempotent player/stats loads
 - player transfers across seasons retaining the season-specific team in
   `player_stats`, `gold_player_stats` and API responses
 - migration backfill, schema shape, idempotent reruns and rollback SQL for
   phases 2, 3 and 6
-- validation rules: critical rejects, accepted null scores for unfinished
-  fixtures, warnings accepted with a log entry and all-rejected loads aborted
+- validation rules: duplicate fixture IDs and player-season records rejected,
+  missing team IDs rejected, negative goals/points and invalid positions/scores
+  rejected, accepted null scores for unfinished fixtures, warnings accepted
+  with a log entry and all-rejected loads aborted
 - rejected records kept out of Silver/Gold, logged with raw payloads and
   written to `data/rejected/*.json`
 - every pipeline run recording status, stage, counts and failure details in
@@ -618,12 +630,16 @@ and other callers) and are persisted by `pipeline/run_logging.py`.
 
 | Severity / outcome | Meaning | Effect |
 |--------------------|---------|--------|
-| `critical` / `rejected` | A row breaks a required rule: missing `fixture_id`, team or kickoff; home and away team are the same; incomplete or missing final score; negative or non-numeric counts; missing standings/player keys or positions | Only that row is rejected; other valid rows in the same run still load |
-| `critical` / `failed` | Dataset-level failure: all rows were rejected, validation itself crashed, or extract/transform/load failed | The load is aborted, the data transaction rolls back and the watermark does not advance |
-| `warning` / `warning` | Suspicious but accepted: unexpected fixture status, score on a scheduled/postponed/cancelled fixture, missing team name, standings arithmetic mismatch, duplicate stable key, player season/team missing, `starts > appearances` | The row is accepted and loaded; the warning is logged |
+| `critical` / `rejected` | A row breaks a required rule: missing `fixture_id` or team ID (fixtures, standings and players), duplicate fixture ID or duplicate player-season/team-season key, missing kickoff, same home and away team, missing/incomplete/non-integer/negative match scores, missing standings/player keys, invalid league position (not an integer from 1 to 20), negative goals/points or other negative counts | Affected rows are rejected; other valid rows in the same run still load. Duplicate keys reject every copy, so no duplicate can reach MySQL |
+| `critical` / `failed` | Dataset-level failure: all rows were rejected, pagination was incomplete (`*.incomplete_pagination`), validation itself crashed, or extract/transform/load failed | The load is aborted, the data transaction rolls back and the watermark does not advance |
+| `warning` / `warning` | Suspicious but accepted: unexpected fixture status, score on a scheduled/postponed/cancelled fixture, missing team name, standings arithmetic mismatch, player season missing, `starts > appearances` | The row is accepted and loaded; the warning is logged |
 
 Valid `null` scores for unfinished matches (for example `scheduled` or `live`)
-are accepted with no issue. Rejected rows are excluded from the MySQL load and
+are accepted with no issue. Pagination is complete only when extraction reached
+a page with `has_more=false` and no pending `next_cursor`; the manifest carries
+that proof into the load stage, which aborts with a fatal
+`<pipeline>.incomplete_pagination` issue if it is missing or incomplete.
+Rejected rows are excluded from the MySQL load and
 therefore never reach Gold views: their details are stored in
 `data_quality_logs` (`raw_payload` is JSON) and in a per-run artifact at
 `data/rejected/<pipeline>_<run_id>.json`. The immutable Silver CSV artifact
