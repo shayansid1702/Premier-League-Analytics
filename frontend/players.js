@@ -1,7 +1,7 @@
 const API_BASE = window.API_BASE_URL ?? "http://127.0.0.1:8000";
 
 const PAGE_SIZE = 20;
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 8;
 const CLIENT_SORT_FIELDS = new Set(["player", "team_name"]);
 
 const {
@@ -27,6 +27,7 @@ let currentPage = 1;
 let totalPlayers = 0;
 let requestSeq = 0;
 let searchTimer = null;
+let topScorerRanks = new Map();
 
 async function loadTeams() {
     try {
@@ -41,6 +42,21 @@ async function loadTeams() {
         teamFilter.insertAdjacentHTML("beforeend", options);
     } catch (error) {
         console.error("Teams Filter Error:", error);
+    }
+}
+
+async function loadTopScorers() {
+    try {
+        const response = await fetch(`${API_BASE}/api/players?sort=-goals&limit=3&offset=0`);
+        if (!response.ok) {
+            return;
+        }
+        const data = await response.json();
+        topScorerRanks = new Map(
+            (data.players || []).map((player, index) => [player.player_id, index + 1])
+        );
+    } catch (error) {
+        console.error("Top Scorers Error:", error);
     }
 }
 
@@ -152,32 +168,49 @@ function renderStatCell(player, field) {
     const value = player[field] ?? 0;
 
     if (field === "yellow_cards" || field === "red_cards") {
-        const count = Number(value);
-        const activeClass = field === "yellow_cards" ? "card-pill-yellow" : "card-pill-red";
-        return `<span class="card-pill ${count > 0 ? activeClass : "card-pill-zero"}">${escapeHtml(count)}</span>`;
+        const count = Number(value) || 0;
+        const colorClass = field === "yellow_cards" ? "card-pill-yellow" : "card-pill-red";
+        return `<span class="card-pill ${colorClass}">${escapeHtml(count)}</span>`;
     }
 
-    return escapeHtml(value);
+    return `<strong class="stat-strong">${escapeHtml(value)}</strong>`;
 }
 
-function renderPlayerRow(player) {
-    const name = displayName(player);
-    const teamName = player.team_name || "–";
+function renderTeamLogoCell(player, teamName) {
+    const logo = teamLogoHtml(teamName, "team-logo team-logo-sm", true);
 
-    const teamInner = `
-        ${teamLogoHtml(teamName, "team-logo team-logo-sm", true)}
-        <span>${escapeHtml(teamName)}</span>
-    `;
+    if (player.team_id) {
+        return `
+            <a
+                class="logo-link"
+                href="team.html?id=${encodeURIComponent(player.team_id)}"
+                aria-label="${escapeHtml(teamName)} team page"
+            >${logo}</a>
+        `;
+    }
+
+    return logo;
+}
+
+function renderPlayerRow(player, rank) {
+    const name = displayName(player);
+    const teamName = player.team_name || "Unknown team";
+    const goalRank = topScorerRanks.get(player.player_id);
+    const topScorerClass = goalRank ? ` top-goal-scorer top-goal-scorer-${goalRank}` : "";
 
     const teamCell = player.team_id
-        ? `<a class="team-inline-link" href="team.html?id=${encodeURIComponent(player.team_id)}">${teamInner}</a>`
-        : `<span class="team-inline">${teamInner}</span>`;
+        ? `<a class="team-inline-link" href="team.html?id=${encodeURIComponent(player.team_id)}"><span>${escapeHtml(teamName)}</span></a>`
+        : `<span class="team-inline"><span>${escapeHtml(teamName)}</span></span>`;
 
     return `
-        <tr>
+        <tr class="player-row${topScorerClass}" data-player-id="${escapeHtml(player.player_id)}">
+            <td class="col-rank">
+                <span class="rank-pill">${escapeHtml(rank)}</span>
+            </td>
             <td class="col-player">
                 <a class="team-link" href="player.html?id=${encodeURIComponent(player.player_id)}">${escapeHtml(name)}</a>
             </td>
+            <td class="col-logo">${renderTeamLogoCell(player, teamName)}</td>
             <td class="col-team">${teamCell}</td>
             <td class="col-num">${renderStatCell(player, "goals")}</td>
             <td class="col-num">${renderStatCell(player, "assists")}</td>
@@ -191,7 +224,7 @@ async function loadPlayers() {
     const seq = ++requestSeq;
 
     playersBody.innerHTML = skeletonRows(8, COLUMN_COUNT);
-    playersStatus.textContent = "Loading players…";
+    playersStatus.textContent = "Loading players...";
     paginationEl.innerHTML = "";
 
     try {
@@ -255,11 +288,14 @@ async function loadPlayers() {
             return;
         }
 
-        playersBody.innerHTML = players.map(renderPlayerRow).join("");
+        const startRank = (currentPage - 1) * PAGE_SIZE + 1;
+        playersBody.innerHTML = players
+            .map((player, index) => renderPlayerRow(player, startRank + index))
+            .join("");
 
         const start = (currentPage - 1) * PAGE_SIZE + 1;
         const end = Math.min(currentPage * PAGE_SIZE, totalPlayers);
-        playersStatus.textContent = `Showing ${start}–${end} of ${totalPlayers} ${totalPlayers === 1 ? "player" : "players"}`;
+        playersStatus.textContent = `Showing ${start}-${end} of ${totalPlayers} ${totalPlayers === 1 ? "player" : "players"}`;
         paginationEl.innerHTML = paginationHtml(currentPage, totalPages);
     } catch (error) {
         if (seq !== requestSeq) {
@@ -284,7 +320,7 @@ sortButtons.forEach(button => {
             sortDesc = !sortDesc;
         } else {
             sortField = nextField;
-            // Names read best A→Z first; stats read best highest-first.
+            // Names read best A-Z first; stats read best highest-first.
             sortDesc = !CLIENT_SORT_FIELDS.has(nextField);
         }
 
@@ -326,6 +362,10 @@ paginationEl.addEventListener("click", event => {
     playersPanel?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 });
 
-updateSortUi();
-loadTeams();
-loadPlayers();
+async function init() {
+    updateSortUi();
+    await Promise.all([loadTeams(), loadTopScorers()]);
+    await loadPlayers();
+}
+
+init();

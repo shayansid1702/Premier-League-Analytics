@@ -939,25 +939,127 @@ button {
 /* Player statistics table */
 
 .players-table {
-    min-width: 760px;
+    min-width: 920px;
+}
+
+.players-table .col-rank {
+    width: 76px;
+    padding-left: 1.05rem;
+    text-align: center;
+}
+
+.players-table .col-logo {
+    width: 96px;
+    text-align: center;
+}
+
+.data-table thead th.col-rank,
+.data-table thead th.col-logo {
+    text-align: center;
 }
 
 .players-table .col-player {
-    min-width: 190px;
+    min-width: 180px;
     font-weight: 600;
-    padding-left: 1.05rem;
+    padding-left: 0.85rem;
 }
 
 .players-table .col-team {
-    min-width: 190px;
+    min-width: 170px;
 }
 
 .players-table .col-num {
-    width: 112px;
+    width: 108px;
     text-align: center;
     color: #dbe3f5;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.rank-pill {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.logo-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+.players-table .logo-link .team-logo,
+.players-table .logo-link .logo-fallback {
+    width: 26px;
+    height: 26px;
+}
+
+.stat-strong {
+    color: var(--text-strong);
+    font-weight: 800;
+}
+
+.players-table tbody tr.top-goal-scorer-1 {
+    background: linear-gradient(90deg, rgba(250, 204, 21, 0.16), rgba(250, 204, 21, 0.025));
+}
+
+.players-table tbody tr.top-goal-scorer-2 {
+    background: linear-gradient(90deg, rgba(203, 213, 225, 0.11), rgba(203, 213, 225, 0.015));
+}
+
+.players-table tbody tr.top-goal-scorer-3 {
+    background: linear-gradient(90deg, rgba(251, 146, 60, 0.13), rgba(251, 146, 60, 0.02));
+}
+
+.players-table tbody tr.top-goal-scorer-1:hover {
+    background: linear-gradient(90deg, rgba(250, 204, 21, 0.22), rgba(250, 204, 21, 0.05));
+}
+
+.players-table tbody tr.top-goal-scorer-2:hover {
+    background: linear-gradient(90deg, rgba(203, 213, 225, 0.16), rgba(203, 213, 225, 0.035));
+}
+
+.players-table tbody tr.top-goal-scorer-3:hover {
+    background: linear-gradient(90deg, rgba(251, 146, 60, 0.19), rgba(251, 146, 60, 0.045));
+}
+
+.players-table tbody tr.top-goal-scorer-1 > td:first-child {
+    box-shadow: inset 4px 0 0 #facc15;
+}
+
+.players-table tbody tr.top-goal-scorer-2 > td:first-child {
+    box-shadow: inset 4px 0 0 #cbd5e1;
+}
+
+.players-table tbody tr.top-goal-scorer-3 > td:first-child {
+    box-shadow: inset 4px 0 0 #fb923c;
+}
+
+.top-goal-scorer-1 .rank-pill {
+    background: rgba(250, 204, 21, 0.2);
+    color: #fde047;
+    box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.35);
+}
+
+.top-goal-scorer-2 .rank-pill {
+    background: rgba(203, 213, 225, 0.16);
+    color: #e2e8f0;
+    box-shadow: inset 0 0 0 1px rgba(203, 213, 225, 0.3);
+}
+
+.top-goal-scorer-3 .rank-pill {
+    background: rgba(251, 146, 60, 0.18);
+    color: #fdba74;
+    box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.32);
 }
 
 .data-table thead th.col-num {
@@ -1807,6 +1909,10 @@ a.match-team:focus-visible .match-team-name {
 
     .data-table tbody td {
         padding: 0.7rem 0.55rem;
+    }
+
+    .players-table .col-rank {
+        padding-left: 0.75rem;
     }
 
     .players-table .col-player,

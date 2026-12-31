@@ -7,6 +7,8 @@ __pycache__/
 .git/
 data/bronze/*.json
 data/silver/*.csv
+data/rejected/*.json
+data/manifests/
 airflow/logs/*
 !airflow/logs/.gitkeep
 openapi_spec.json

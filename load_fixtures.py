@@ -1,65 +1,25 @@
+"""Incrementally upsert transformed fixtures and advance the watermark."""
 
-import pandas as pd
-import mysql.connector
-from dotenv import load_dotenv
-import os
+from pipeline.runner import run_load
 
-load_dotenv()
 
-# Read Silver CSV
-df = pd.read_csv("data/silver/fixtures_clean.csv")
+def main() -> None:
+    manifest = run_load("fixtures")
+    load = manifest["load"]
+    validation = manifest.get("validation") or {}
+    print(
+        "Fixtures load complete: "
+        f"inserted={load['inserted']}, updated={load['updated']}, "
+        f"unchanged={load['unchanged']}"
+    )
+    print(
+        "Validation: "
+        f"accepted={validation.get('accepted_count', 0)}, "
+        f"rejected={validation.get('rejected_count', 0)}, "
+        f"warnings={validation.get('warning_count', 0)}"
+    )
+    print(f"Watermark: {manifest['watermark_utc']} (run {manifest['run_id']})")
 
-# Convert missing scores to None
-df = df.astype(object).where(pd.notna(df), None)
 
-# Connect to MySQL
-conn = mysql.connector.connect(
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT", 3306)),
-    user=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    database=os.getenv("DB_NAME")
-)
-
-cursor = conn.cursor()
-
-# Insert or update fixtures
-query = """
-INSERT INTO fixtures (
-    fixture_id, season, home_team_id, home_team,
-    away_team_id, away_team, kickoff_at, status,
-    home_score, away_score
-)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-ON DUPLICATE KEY UPDATE
-    season = VALUES(season),
-    home_team_id = VALUES(home_team_id),
-    home_team = VALUES(home_team),
-    away_team_id = VALUES(away_team_id),
-    away_team = VALUES(away_team),
-    kickoff_at = VALUES(kickoff_at),
-    status = VALUES(status),
-    home_score = VALUES(home_score),
-    away_score = VALUES(away_score)
-"""
-
-records = [
-    tuple(row)
-    for row in df[
-        [
-            "fixture_id", "season", "home_team_id", "home_team",
-            "away_team_id", "away_team", "kickoff_at", "status",
-            "home_score", "away_score"
-        ]
-    ].itertuples(index=False, name=None)
-]
-
-cursor.executemany(query, records)
-
-conn.commit()
-
-print("Fixtures loaded successfully!")
-print("Records processed:", len(records))
-
-cursor.close()
-conn.close()
+if __name__ == "__main__":
+    main()

@@ -5,13 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Player Statistics | Premier League Analytics</title>
+    <title>Player Stats | Premier League Analytics</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261231a">
 </head>
 
 <body class="app" data-page="players">
@@ -35,22 +35,22 @@
                         <path d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
                 </button>
-                <span class="topbar-title">Player Statistics</span>
+                <span class="topbar-title">Player Stats</span>
             </header>
 
             <main id="main-content" class="page-content">
                 <div class="page-head">
                     <div>
                         <p class="eyebrow">Premier League</p>
-                        <h1 class="page-title">Player Statistics</h1>
-                        <p class="page-subtitle">Goals, assists and disciplinary records for every player in the league.</p>
+                        <h1 class="page-title">Player Stats</h1>
+                        <p class="page-subtitle">Rank, goals, assists and disciplinary records for every player in the league.</p>
                     </div>
                 </div>
 
                 <section class="panel" aria-labelledby="players-title">
                     <div class="panel-head">
                         <h2 id="players-title" class="panel-title panel-title-sm">Player Leaderboard</h2>
-                        <span class="status-text">Goals · Assists · Cards</span>
+                        <span class="status-text">Top three goal scorers highlighted</span>
                     </div>
 
                     <div class="controls controls-players">
@@ -73,7 +73,7 @@
                                 type="search"
                                 id="playerSearch"
                                 class="form-control"
-                                placeholder="Search players…"
+                                placeholder="Search players..."
                                 autocomplete="off"
                             >
                         </div>
@@ -85,21 +85,24 @@
                             </select>
                         </div>
 
-                        <span class="controls-hint">Click a stat heading to sort.</span>
+                        <span class="controls-hint">Click a column heading to sort.</span>
                     </div>
 
                     <div class="table-wrap">
                         <table class="data-table players-table" aria-describedby="players-status">
+                            <caption class="visually-hidden">Premier League player statistics</caption>
                             <thead>
                                 <tr>
+                                    <th scope="col" class="col-rank">Rank</th>
                                     <th scope="col" class="col-player" data-sort-col="player" aria-sort="none">
-                                        <button class="sort-btn" type="button" data-sort="player" data-label="Player">
-                                            Player <span class="sort-icon" aria-hidden="true">↕</span>
+                                        <button class="sort-btn" type="button" data-sort="player" data-label="Player Name">
+                                            Player Name <span class="sort-icon" aria-hidden="true">↕</span>
                                         </button>
                                     </th>
+                                    <th scope="col" class="col-logo">Team Logo</th>
                                     <th scope="col" class="col-team" data-sort-col="team_name" aria-sort="none">
-                                        <button class="sort-btn" type="button" data-sort="team_name" data-label="Team">
-                                            Team <span class="sort-icon" aria-hidden="true">↕</span>
+                                        <button class="sort-btn" type="button" data-sort="team_name" data-label="Team Name">
+                                            Team Name <span class="sort-icon" aria-hidden="true">↕</span>
                                         </button>
                                     </th>
                                     <th scope="col" class="col-num" data-sort-col="goals" aria-sort="descending">
@@ -126,14 +129,14 @@
                             </thead>
                             <tbody id="players-body">
                                 <tr>
-                                    <td colspan="6" class="empty-cell">Loading players…</td>
+                                    <td colspan="8" class="empty-cell">Loading players...</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
                     <div class="table-foot">
-                        <span id="players-status" class="status-text" role="status">Loading…</span>
+                        <span id="players-status" class="status-text" role="status">Loading...</span>
                         <div id="pagination" class="pagination" role="navigation" aria-label="Player statistics pagination"></div>
                     </div>
                 </section>
@@ -141,10 +144,10 @@
         </div>
     </div>
 
-    <script src="config.js"></script>
-    <script src="team-logo.js"></script>
-    <script src="common.js"></script>
-    <script src="players.js"></script>
+    <script src="config.js?v=20261231a"></script>
+    <script src="team-logo.js?v=20261231a"></script>
+    <script src="common.js?v=20261231a"></script>
+    <script src="players.js?v=20261231a"></script>
 </body>
 
 </html>
