@@ -1,6 +1,8 @@
--- Premier League Analytics - full database schema
+-- Premier League Analytics - baseline database schema (latest shape)
 -- Reproduces the local database, including the gold-layer views.
--- Used automatically by the MySQL Docker container (docker-entrypoint-initdb.d).
+-- Used automatically by the MySQL Docker container (docker-entrypoint-initdb.d)
+-- and by the application when creating a fresh database. Existing databases are
+-- upgraded with the ordered migrations in db/migrations/.
 
 CREATE DATABASE IF NOT EXISTS premier_league_analytics
     CHARACTER SET utf8mb4
@@ -15,6 +17,8 @@ USE premier_league_analytics;
 CREATE TABLE IF NOT EXISTS standings (
     position      INT DEFAULT NULL,
     team_id       VARCHAR(100) NOT NULL,
+    competition_season_id VARCHAR(100) NOT NULL,
+    season        VARCHAR(20)  NOT NULL,
     team_name     VARCHAR(100) DEFAULT NULL,
     short_name    VARCHAR(10)  DEFAULT NULL,
     played        INT DEFAULT NULL,
@@ -27,7 +31,8 @@ CREATE TABLE IF NOT EXISTS standings (
     points        INT DEFAULT NULL,
     form          VARCHAR(50) DEFAULT NULL,
     updated_at    TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (team_id)
+    PRIMARY KEY (team_id, competition_season_id),
+    KEY idx_standings_season_position (competition_season_id, position)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS fixtures (
@@ -42,7 +47,8 @@ CREATE TABLE IF NOT EXISTS fixtures (
     home_score   INT DEFAULT NULL,
     away_score   INT DEFAULT NULL,
     updated_at   TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (fixture_id)
+    PRIMARY KEY (fixture_id),
+    KEY idx_fixtures_season_kickoff (season, kickoff_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS players (
@@ -62,6 +68,8 @@ CREATE TABLE IF NOT EXISTS player_stats (
     player_id                  VARCHAR(100) NOT NULL,
     competition_season_id      VARCHAR(100) NOT NULL,
     team_id                    VARCHAR(100) DEFAULT NULL,
+    team_name                  VARCHAR(150) DEFAULT NULL,
+    team_short_name            VARCHAR(20) DEFAULT NULL,
     season                     VARCHAR(20)  DEFAULT NULL,
     appearances                INT DEFAULT NULL,
     starts                     INT DEFAULT NULL,
@@ -99,6 +107,61 @@ CREATE TABLE IF NOT EXISTS player_stats (
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS etl_watermarks (
+    pipeline_name   VARCHAR(50)  NOT NULL,
+    watermark_utc   DATETIME(6)  NOT NULL,
+    last_run_id     VARCHAR(64)  NOT NULL,
+    source_as_of    DATETIME(6)  NULL,
+    updated_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (pipeline_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS etl_run_logs (
+    run_id             VARCHAR(100) NOT NULL,
+    pipeline_name      VARCHAR(50)  NOT NULL,
+    status             VARCHAR(20)  NOT NULL DEFAULT 'running',
+    current_stage      VARCHAR(20)  NULL,
+    started_at         DATETIME(6)  NOT NULL,
+    finished_at        DATETIME(6)  NULL,
+    extracted_count    INT          NOT NULL DEFAULT 0,
+    transformed_count  INT          NOT NULL DEFAULT 0,
+    accepted_count     INT          NOT NULL DEFAULT 0,
+    rejected_count     INT          NOT NULL DEFAULT 0,
+    inserted_count     INT          NOT NULL DEFAULT 0,
+    updated_count      INT          NOT NULL DEFAULT 0,
+    unchanged_count    INT          NOT NULL DEFAULT 0,
+    critical_count     INT          NOT NULL DEFAULT 0,
+    warning_count      INT          NOT NULL DEFAULT 0,
+    error_message      TEXT         NULL,
+    updated_at         TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+                                    ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (run_id),
+    KEY idx_etl_run_logs_pipeline_started (pipeline_name, started_at DESC),
+    KEY idx_etl_run_logs_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS data_quality_logs (
+    id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    run_id         VARCHAR(100)    NOT NULL,
+    pipeline_name  VARCHAR(50)     NOT NULL,
+    target_table   VARCHAR(100)    NOT NULL,
+    record_key     VARCHAR(255)    NULL,
+    rule_name      VARCHAR(100)    NOT NULL,
+    severity       VARCHAR(20)     NOT NULL,
+    outcome        VARCHAR(20)     NOT NULL,
+    message        TEXT            NOT NULL,
+    raw_payload    JSON            NULL,
+    created_at     TIMESTAMP(6)    NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    KEY idx_dql_run (run_id),
+    KEY idx_dql_pipeline_severity (pipeline_name, severity, outcome),
+    KEY idx_dql_rule (rule_name),
+    KEY idx_dql_created (created_at),
+    CONSTRAINT fk_data_quality_logs_run
+        FOREIGN KEY (run_id) REFERENCES etl_run_logs (run_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ---------------------------------------------------------------------------
 -- Gold views
 -- ---------------------------------------------------------------------------
@@ -106,6 +169,8 @@ CREATE TABLE IF NOT EXISTS player_stats (
 CREATE OR REPLACE VIEW gold_standings AS
 SELECT
     s.team_id,
+    s.competition_season_id,
+    s.season,
     s.position,
     s.team_name,
     s.short_name,
@@ -153,8 +218,8 @@ SELECT
     ps.competition_season_id,
     ps.season,
     ps.team_id,
-    p.team_name,
-    p.team_short_name,
+    ps.team_name,
+    ps.team_short_name,
     ps.appearances,
     ps.starts,
     ps.minutes,

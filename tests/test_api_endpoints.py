@@ -179,6 +179,16 @@ def test_standings_endpoint_defaults_to_latest_season_and_filters_by_season(
     assert missing.json() == {"count": 0, "standings": []}
 
 
+def test_seasons_endpoint_lists_standings_and_fixture_seasons(api_client):
+    response = api_client.get("/api/seasons")
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "count": 2,
+        "seasons": ["2027-28", "2026-27"],
+    }
+
+
 def test_teams_list_and_team_details_endpoints(api_client):
     latest = api_client.get("/api/teams")
     assert latest.status_code == 200

@@ -147,6 +147,120 @@ def _ensure_migrations_table(connection: mysql.connector.MySQLConnection) -> Non
         cursor.close()
 
 
+def _table_exists(cursor, database: str, table: str) -> bool:
+    cursor.execute(
+        """
+        SELECT 1 AS found
+        FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s
+        """,
+        (database, table),
+    )
+    return cursor.fetchone() is not None
+
+
+def _table_columns(cursor, database: str, table: str) -> set[str]:
+    cursor.execute(
+        """
+        SELECT COLUMN_NAME
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s
+        """,
+        (database, table),
+    )
+    return {row["COLUMN_NAME"] for row in cursor.fetchall()}
+
+
+def _primary_key_columns(cursor, database: str, table: str) -> list[str]:
+    cursor.execute(
+        """
+        SELECT COLUMN_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = %s
+          AND TABLE_NAME = %s
+          AND INDEX_NAME = 'PRIMARY'
+        ORDER BY SEQ_IN_INDEX
+        """,
+        (database, table),
+    )
+    return [row["COLUMN_NAME"] for row in cursor.fetchall()]
+
+
+def _index_exists(cursor, database: str, table: str, index_name: str) -> bool:
+    cursor.execute(
+        """
+        SELECT 1 AS found
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = %s
+          AND TABLE_NAME = %s
+          AND INDEX_NAME = %s
+        LIMIT 1
+        """,
+        (database, table, index_name),
+    )
+    return cursor.fetchone() is not None
+
+
+def _view_definition(cursor, database: str, view: str) -> str:
+    cursor.execute(
+        """
+        SELECT VIEW_DEFINITION
+        FROM information_schema.VIEWS
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s
+        """,
+        (database, view),
+    )
+    row = cursor.fetchone()
+    return str(row["VIEW_DEFINITION"] or "") if row else ""
+
+
+def _migration_already_in_baseline(
+    cursor, database: str, version: str
+) -> bool:
+    """Detect a fresh baseline created from the latest db/init.sql.
+
+    Existing databases created from an older baseline still execute every
+    pending migration normally. Fresh databases already contain the structural
+    effects of migrations folded into init.sql, so those migrations are
+    recorded without replaying non-idempotent ALTER statements.
+    """
+    if version == "001_phase2_incremental":
+        if not all(
+            _table_exists(cursor, database, table)
+            for table in ("standings", "fixtures", "etl_watermarks")
+        ):
+            return False
+        if not {
+            "competition_season_id",
+            "season",
+        }.issubset(_table_columns(cursor, database, "standings")):
+            return False
+        if _primary_key_columns(cursor, database, "standings") != [
+            "team_id",
+            "competition_season_id",
+        ]:
+            return False
+        if not _index_exists(
+            cursor, database, "fixtures", "idx_fixtures_season_kickoff"
+        ):
+            return False
+        return "season" in _table_columns(cursor, database, "gold_standings")
+
+    if version == "003_player_season_team":
+        if not {"team_name", "team_short_name"}.issubset(
+            _table_columns(cursor, database, "player_stats")
+        ):
+            return False
+        definition = (
+            _view_definition(cursor, database, "gold_player_stats")
+            .lower()
+            .replace("`", "")
+        )
+        return "ps.team_name" in definition and "ps.team_short_name" in definition
+
+    return False
+
+
 def apply_migrations(
     settings: Settings,
     *,
@@ -163,6 +277,7 @@ def apply_migrations(
     if not files:
         return []
 
+    database_name = database or settings.db_name
     connection = mysql.connector.connect(**settings.db_config(database), autocommit=True)
     applied_now: list[str] = []
     cursor = None
@@ -184,6 +299,17 @@ def apply_migrations(
                         f"Migration {version} was already applied with a different "
                         "checksum; create a new migration instead of editing it."
                     )
+                continue
+
+            if _migration_already_in_baseline(cursor, database_name, version):
+                cursor.execute(
+                    """
+                    INSERT INTO schema_migrations (version, name, checksum)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (version, path.name, checksum),
+                )
+                applied_now.append(version)
                 continue
 
             statements = split_sql_statements(path.read_text(encoding="utf-8"))

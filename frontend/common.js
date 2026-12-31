@@ -519,10 +519,10 @@
 
     let seasonsPromise = null;
 
-    // Loads available seasons from fixtures so selectors are never hardcoded.
+    // Loads available seasons from the API so selectors are never hardcoded.
     function fetchSeasons() {
         if (!seasonsPromise) {
-            seasonsPromise = fetch(`${apiBase()}/api/fixtures`)
+            seasonsPromise = fetch(`${apiBase()}/api/seasons`)
                 .then(response => {
                     if (!response.ok) {
                         throw new Error(`Unable to load seasons (${response.status})`);
@@ -531,9 +531,7 @@
                 })
                 .then(data => {
                     const seasons = [...new Set(
-                        (data.fixtures || [])
-                            .map(match => match.season)
-                            .filter(Boolean)
+                        (data.seasons || []).filter(Boolean)
                     )];
                     return seasons.sort().reverse();
                 })

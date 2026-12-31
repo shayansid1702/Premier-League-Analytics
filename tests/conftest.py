@@ -35,7 +35,7 @@ def _server_connection(settings: Settings, *, with_database: str | None = None):
     )
 
 
-def _create_test_database() -> Settings:
+def _create_test_database(init_sql_path: Path | None = None) -> Settings:
     base = Settings.from_env()
     name = f"{TEST_DB_PREFIX}{uuid.uuid4().hex[:8]}"
     connection = _server_connection(base)
@@ -54,7 +54,10 @@ def _create_test_database() -> Settings:
     settings = base.with_overrides(db_name=name)
     schema_connection = _server_connection(settings, with_database=name)
     try:
-        apply_baseline_schema(schema_connection, REPO_ROOT / "db" / "init.sql")
+        apply_baseline_schema(
+            schema_connection,
+            init_sql_path or REPO_ROOT / "db" / "init.sql",
+        )
     finally:
         schema_connection.close()
     return settings
@@ -78,7 +81,20 @@ def _drop_test_database(settings: Settings) -> None:
 
 @pytest.fixture
 def unmigrated_settings(tmp_path):
+    """Latest baseline schema from db/init.sql with migrations not yet recorded."""
     settings = _create_test_database().with_overrides(data_dir=tmp_path / "data")
+    try:
+        yield settings
+    finally:
+        _drop_test_database(settings)
+
+
+@pytest.fixture
+def legacy_settings(tmp_path):
+    """Pre-migration schema used to verify upgrades of older databases."""
+    settings = _create_test_database(
+        REPO_ROOT / "tests" / "legacy_schema.sql"
+    ).with_overrides(data_dir=tmp_path / "data")
     try:
         yield settings
     finally:

@@ -165,10 +165,52 @@ def test_migration_is_recorded_and_idempotent(test_settings):
     )
 
 
+def test_fresh_baseline_schema_already_has_latest_shape(unmigrated_settings):
+    standings_columns = {
+        row["COLUMN_NAME"]
+        for row in fetch_all_dicts(
+            unmigrated_settings,
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'standings'
+            """,
+            (unmigrated_settings.db_name,),
+        )
+    }
+    assert {"competition_season_id", "season"}.issubset(standings_columns)
+
+    primary_key_columns = fetch_all_dicts(
+        unmigrated_settings,
+        """
+        SELECT COLUMN_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = %s
+          AND TABLE_NAME = 'standings'
+          AND INDEX_NAME = 'PRIMARY'
+        ORDER BY SEQ_IN_INDEX
+        """,
+        (unmigrated_settings.db_name,),
+    )
+    assert [row["COLUMN_NAME"] for row in primary_key_columns] == [
+        "team_id",
+        "competition_season_id",
+    ]
+
+    # Folding the migrations into the baseline still records them so checksum
+    # verification and future migrations remain consistent.
+    assert apply_migrations(unmigrated_settings) == [
+        "001_phase2_incremental",
+        "002_phase3_data_quality",
+        "003_player_season_team",
+    ]
+    assert apply_migrations(unmigrated_settings) == []
+
+
 def test_migration_backfills_existing_standings_without_losing_rows(
-    unmigrated_settings,
+    legacy_settings,
 ):
-    connection = mysql.connector.connect(**unmigrated_settings.db_config())
+    connection = mysql.connector.connect(**legacy_settings.db_config())
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -199,7 +241,7 @@ def test_migration_backfills_existing_standings_without_losing_rows(
         cursor.close()
         connection.close()
 
-    applied = apply_migrations(unmigrated_settings)
+    applied = apply_migrations(legacy_settings)
     assert applied == [
         "001_phase2_incremental",
         "002_phase3_data_quality",
@@ -207,7 +249,7 @@ def test_migration_backfills_existing_standings_without_losing_rows(
     ]
 
     player_team_rows = fetch_all_dicts(
-        unmigrated_settings,
+        legacy_settings,
         """
         SELECT team_id, team_name, team_short_name
         FROM player_stats
@@ -222,7 +264,7 @@ def test_migration_backfills_existing_standings_without_losing_rows(
         }
     ]
     view_player_rows = fetch_all_dicts(
-        unmigrated_settings,
+        legacy_settings,
         """
         SELECT season, team_id, team_name, team_short_name
         FROM gold_player_stats
@@ -239,7 +281,7 @@ def test_migration_backfills_existing_standings_without_losing_rows(
     ]
 
     rows = fetch_all_dicts(
-        unmigrated_settings,
+        legacy_settings,
         "SELECT team_id, competition_season_id, season, points FROM standings",
     )
     assert rows == [
@@ -252,13 +294,13 @@ def test_migration_backfills_existing_standings_without_losing_rows(
     ]
 
     view_rows = fetch_all_dicts(
-        unmigrated_settings,
+        legacy_settings,
         "SELECT team_id, competition_season_id, season, points FROM gold_standings",
     )
     assert view_rows == rows
 
     # The same team can now legitimately have a row in another season.
-    connection = mysql.connector.connect(**unmigrated_settings.db_config())
+    connection = mysql.connector.connect(**legacy_settings.db_config())
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -277,7 +319,7 @@ def test_migration_backfills_existing_standings_without_losing_rows(
         connection.close()
 
     seasons = fetch_all_dicts(
-        unmigrated_settings,
+        legacy_settings,
         "SELECT season FROM standings WHERE team_id = 'tem_legacy' ORDER BY season",
     )
     assert [row["season"] for row in seasons] == ["2025-26", "2026-27"]

@@ -1,4 +1,8 @@
-"""Incrementally upsert transformed standings and advance the watermark."""
+"""Incrementally upsert transformed standings and advance the watermark.
+
+Rows are upserted on ``(team_id, competition_season_id)``; a new season inserts
+new rows and existing seasons are never overwritten by other seasons.
+"""
 
 from pipeline.runner import run_load
 

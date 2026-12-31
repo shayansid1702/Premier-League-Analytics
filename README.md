@@ -182,22 +182,26 @@ python scripts/apply_migrations.py
 
 Migrations are applied in filename order and recorded in `schema_migrations`
 with a checksum, so rerunning the command is safe and skips already-applied
-migrations. Migration `001_phase2_incremental` adds `etl_watermarks`, makes
-standings season-aware (`competition_season_id`, `season`, composite primary
-key) and updates `gold_standings`; existing standings rows are backfilled before
-the new key is enforced. Migration `002_phase3_data_quality` adds
-`etl_run_logs` and `data_quality_logs`. Migration `003_player_season_team`
-adds `team_name` and `team_short_name` to `player_stats`, backfills existing
-rows from the matching standings/current data, and updates `gold_player_stats`
-to read the season team snapshot instead of the player's current dimension
-team.
+migrations. `db/init.sql` defines the latest baseline schema for fresh
+databases (season-aware composite standings key, logging tables and
+season-team player snapshots); migrations already folded into that baseline are
+recorded without replaying their `ALTER` statements, while older databases are
+upgraded normally. Migration `001_phase2_incremental` adds `etl_watermarks`,
+makes standings season-aware (`competition_season_id`, `season`, composite
+primary key `(team_id, competition_season_id)`) and updates `gold_standings`;
+existing standings rows are backfilled before the new key is enforced.
+Migration `002_phase3_data_quality` adds `etl_run_logs` and
+`data_quality_logs`. Migration `003_player_season_team` adds `team_name` and
+`team_short_name` to `player_stats`, backfills existing rows from the matching
+standings/current data, and updates `gold_player_stats` to read the season team
+snapshot instead of the player's current dimension team.
 
 ### 6. Load data
 
 Run the pipelines (each one is extract → transform → load):
 
 ```bash
-# Standings
+# Standings (optionally pass --season-id to load a specific/historical season)
 python get_season_standing.py
 python transform_standings.py
 python load_standings.py
@@ -557,8 +561,9 @@ Coverage includes:
 - Airflow DAG contract checks for the daily UTC schedule, overlap limits,
   retry/backoff and timeout settings, the nine-task dependency graph and
   structured failure/retry callbacks
-- backend standings API with and without the season migration, plus HTTP
-  endpoint tests for all API routes and static frontend serving
+- backend standings API with and without the season migration, `/api/seasons`,
+  fresh-baseline migration recording, and HTTP endpoint tests for all API
+  routes and static frontend serving
 
 ---
 
@@ -568,6 +573,7 @@ Coverage includes:
 |--------|----------|-------------|
 | GET | `/` | Homepage (static frontend; JSON welcome message if frontend is absent) |
 | GET | `/health` | Health check (`200` when MySQL is reachable, `503` otherwise) |
+| GET | `/api/seasons` | Available season labels from standings and fixtures, newest first |
 | GET | `/api/standings` | League table from `gold_standings`; optional `season` query |
 | GET | `/api/teams` | Team list; optional `season` query |
 | GET | `/api/teams/{team_id}` | One team's league statistics; optional `season` query |
@@ -577,9 +583,12 @@ Coverage includes:
 | GET | `/api/players/{player_id}` | One player's season statistics |
 
 `season` is a season label such as `2026-27`. When omitted, standings, teams
-and team details default to the latest loaded season. Before migration `001` is
-applied, these endpoints fall back to the original single-season query so the
-existing dashboard keeps working.
+and team details default to the latest loaded season. The homepage season
+selector populates its options from `/api/seasons` and requests
+`/api/standings?season=<label>` whenever the selection changes, so the table
+and subtitle always reflect the same season. Before migration `001` is applied,
+these endpoints fall back to the original single-season query so the existing
+dashboard keeps working.
 
 `GET /api/players` query parameters:
 
@@ -666,9 +675,10 @@ Views add derived analytics:
 ### Migrations and rollback
 
 Schema changes live in `db/migrations/` and are applied by
-`scripts/apply_migrations.py`. `db/init.sql` remains the baseline schema.
-Do not edit an already-applied migration; the runner verifies checksums and
-will reject changes to an applied file.
+`scripts/apply_migrations.py`. `db/init.sql` is the latest baseline schema for
+fresh databases; existing databases continue to be upgraded by the migration
+files. Do not edit an already-applied migration; the runner verifies checksums
+and will reject changes to an applied file.
 
 Manual rollback of migration `001` (make a backup first, and ensure each team
 has at most one season row — the original primary key only allows one row per

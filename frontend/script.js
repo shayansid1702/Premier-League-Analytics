@@ -16,6 +16,7 @@ const seasonSelect = document.getElementById("seasonSelect");
 const subtitleEl = document.getElementById("standings-subtitle");
 
 const COLUMN_COUNT = 10;
+let standingsRequestId = 0;
 
 function zoneClass(position, totalTeams) {
     if (position <= 4) {
@@ -56,28 +57,6 @@ function renderTeamRow(team, totalTeams) {
     `;
 }
 
-async function loadSeasonSelector() {
-    try {
-        const seasons = await fetchSeasons();
-
-        if (!seasons.length) {
-            seasonSelect.innerHTML = '<option value="">Current season</option>';
-            return;
-        }
-
-        seasonSelect.innerHTML = seasons
-            .map(season => `<option value="${escapeHtml(season)}">${escapeHtml(window.PL.formatSeason(season))}</option>`)
-            .join("");
-
-        const selected = seasons[0];
-        seasonSelect.value = selected;
-        updateSeasonLabel(selected);
-    } catch (error) {
-        console.warn("Season Selector Error:", error);
-        seasonSelect.innerHTML = '<option value="">Current season</option>';
-    }
-}
-
 function updateSeasonLabel(season) {
     if (!season) {
         subtitleEl.textContent = "Current Premier League standings.";
@@ -86,18 +65,74 @@ function updateSeasonLabel(season) {
     subtitleEl.textContent = `Standings for the ${window.PL.formatSeason(season)} Premier League season.`;
 }
 
-async function loadStandings() {
+function updateSeasonQuery(season) {
+    try {
+        const url = new URL(window.location.href);
+        if (season) {
+            url.searchParams.set("season", season);
+        } else {
+            url.searchParams.delete("season");
+        }
+        window.history.replaceState({}, "", url);
+    } catch (error) {
+        // Ignore history errors (for example when opened directly from disk).
+    }
+}
+
+async function loadSeasonSelector() {
+    let selected = "";
+
+    try {
+        const seasons = await fetchSeasons();
+
+        if (!seasons.length) {
+            seasonSelect.innerHTML = '<option value="">Current season</option>';
+            updateSeasonLabel("");
+            return "";
+        }
+
+        seasonSelect.innerHTML = seasons
+            .map(season => `<option value="${escapeHtml(season)}">${escapeHtml(window.PL.formatSeason(season))}</option>`)
+            .join("");
+
+        const requested = new URLSearchParams(window.location.search).get("season");
+        selected = requested && seasons.includes(requested) ? requested : seasons[0];
+        seasonSelect.value = selected;
+    } catch (error) {
+        console.warn("Season Selector Error:", error);
+        seasonSelect.innerHTML = '<option value="">Current season</option>';
+        selected = "";
+    }
+
+    updateSeasonLabel(selected);
+    return selected;
+}
+
+async function loadStandings(season = seasonSelect.value) {
+    const requestId = ++standingsRequestId;
     standingsBody.innerHTML = skeletonRows(10, COLUMN_COUNT);
     statusEl.textContent = "Loading…";
 
     try {
-        const response = await fetch(`${API_BASE}/api/standings`);
+        const params = new URLSearchParams();
+        if (season) {
+            params.set("season", season);
+        }
+        const query = params.toString();
+        const response = await fetch(
+            `${API_BASE}/api/standings${query ? `?${query}` : ""}`
+        );
 
         if (!response.ok) {
             throw new Error(`Unable to retrieve standings (${response.status})`);
         }
 
         const result = await response.json();
+
+        // A newer season selection may have started while this request was in flight.
+        if (requestId !== standingsRequestId) {
+            return;
+        }
 
         // Always show the table sorted by league position.
         const teams = [...(result.standings || [])].sort(
@@ -123,16 +158,26 @@ async function loadStandings() {
 
         statusEl.textContent = `${teams.length} teams`;
     } catch (error) {
+        if (requestId !== standingsRequestId) {
+            return;
+        }
         console.error("Standings Error:", error);
         standingsBody.innerHTML = errorRow(COLUMN_COUNT, "Unable to load the league table.");
-        standingsBody.querySelector(".btn-retry")?.addEventListener("click", loadStandings);
+        standingsBody.querySelector(".btn-retry")?.addEventListener("click", () => loadStandings(season));
         statusEl.textContent = "Error";
     }
 }
 
 seasonSelect.addEventListener("change", () => {
-    updateSeasonLabel(seasonSelect.value);
+    const selected = seasonSelect.value;
+    updateSeasonLabel(selected);
+    updateSeasonQuery(selected);
+    loadStandings(selected);
 });
 
-loadSeasonSelector();
-loadStandings();
+async function init() {
+    const selectedSeason = await loadSeasonSelector();
+    await loadStandings(selectedSeason);
+}
+
+init();

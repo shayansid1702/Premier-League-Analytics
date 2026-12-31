@@ -322,10 +322,41 @@ def _standings_has_season(cursor) -> bool:
     return cursor.fetchone() is not None
 
 
+@app.get("/api/seasons")
+def get_seasons():
+    """Return every season label available in standings or fixtures, newest first."""
+    try:
+        with db_cursor() as cursor:
+            queries = [
+                "SELECT season FROM fixtures WHERE season IS NOT NULL AND season <> ''"
+            ]
+            if _standings_has_season(cursor):
+                queries.insert(
+                    0,
+                    "SELECT season FROM standings WHERE season IS NOT NULL AND season <> ''",
+                )
+            cursor.execute(
+                " UNION ".join(queries) + " ORDER BY season DESC"
+            )
+            seasons = [row["season"] for row in cursor.fetchall()]
+
+        return {
+            "count": len(seasons),
+            "seasons": seasons,
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database error: {str(e)}"
+        )
+
+
 @app.get("/api/standings")
 def get_standings(
     season: str | None = Query(None, description="Season label, e.g. 2026-27. Defaults to the latest loaded season.")
 ):
+    season = season.strip() if season else None
 
     try:
         with db_cursor() as cursor:
@@ -368,6 +399,7 @@ def get_standings(
 def get_teams(
     season: str | None = Query(None, description="Season label. Defaults to the latest loaded season.")
 ):
+    season = season.strip() if season else None
 
     try:
         with db_cursor() as cursor:
@@ -412,6 +444,7 @@ def get_team_details(
     team_id: str,
     season: str | None = Query(None, description="Season label. Defaults to the latest loaded season.")
 ):
+    season = season.strip() if season else None
 
     try:
         with db_cursor() as cursor:

@@ -17,8 +17,8 @@ def _use_settings_database(monkeypatch, settings):
     monkeypatch.setattr(backend_main, "get_db_connection", connect)
 
 
-def test_standings_api_works_before_migration(unmigrated_settings, monkeypatch):
-    with db_transaction(unmigrated_settings) as (_, cursor):
+def test_standings_api_works_before_migration(legacy_settings, monkeypatch):
+    with db_transaction(legacy_settings) as (_, cursor):
         cursor.execute(
             """
             INSERT INTO standings (
@@ -28,7 +28,7 @@ def test_standings_api_works_before_migration(unmigrated_settings, monkeypatch):
             """
         )
 
-    _use_settings_database(monkeypatch, unmigrated_settings)
+    _use_settings_database(monkeypatch, legacy_settings)
 
     standings = backend_main.get_standings(season=None)
     assert standings["count"] == 1
@@ -42,6 +42,9 @@ def test_standings_api_works_before_migration(unmigrated_settings, monkeypatch):
 
     team = backend_main.get_team_details("tem_legacy", season=None)
     assert team["team_name"] == "Legacy FC"
+
+    seasons = backend_main.get_seasons()
+    assert seasons == {"count": 0, "seasons": []}
 
     with pytest.raises(HTTPException) as exc_info:
         backend_main.get_team_details("tem_missing", season=None)
