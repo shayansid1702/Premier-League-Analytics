@@ -552,3 +552,112 @@ def test_player_pipeline_deduplicates_and_loads_only_changed_rows(test_settings)
     watermark = _watermark(test_settings, "players")
     assert watermark.watermark_utc == _naive(t3)
     assert watermark.last_run_id == third["run_id"]
+
+
+def test_player_pipeline_keeps_team_snapshot_per_season_after_transfer(
+    test_settings,
+):
+    payloads = {
+        "players": player_stats_payload(
+            [
+                player_stats_row(
+                    "p_transfer",
+                    known_as="Transferred Player",
+                    team_id="tem_arsenal",
+                    team_name="Arsenal",
+                    team_short_name="ARS",
+                    season_id="csn_season_a",
+                    season="2026-27",
+                    goals=5,
+                )
+            ]
+        )
+    }
+    client = RoutingClient(payloads)
+    t1 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=UTC)
+
+    first = run_pipeline("players", test_settings, client=client, now=t1)
+    assert first["load"]["inserted"] == 2
+
+    # The same player is now at a different club in the next season.
+    payloads["players"] = player_stats_payload(
+        [
+            player_stats_row(
+                "p_transfer",
+                known_as="Transferred Player",
+                team_id="tem_manutd",
+                team_name="Man Utd",
+                team_short_name="MUN",
+                season_id="csn_season_b",
+                season="2027-28",
+                goals=2,
+            )
+        ]
+    )
+    t2 = t1 + timedelta(days=365)
+    second = run_pipeline("players", test_settings, client=client, now=t2)
+    assert second["load"]["tables"] == {
+        "players": {"inserted": 0, "updated": 1, "unchanged": 0},
+        "player_stats": {"inserted": 1, "updated": 0, "unchanged": 0},
+    }
+
+    # The dimension holds the current club, while each season snapshot keeps
+    # the club the player represented in that season.
+    assert fetch_all_dicts(
+        test_settings,
+        """
+        SELECT team_id, team_name, team_short_name
+        FROM players
+        WHERE player_id = 'p_transfer'
+        """,
+    ) == [
+        {
+            "team_id": "tem_manutd",
+            "team_name": "Man Utd",
+            "team_short_name": "MUN",
+        }
+    ]
+    assert fetch_all_dicts(
+        test_settings,
+        """
+        SELECT season, team_id, team_name, team_short_name
+        FROM player_stats
+        WHERE player_id = 'p_transfer'
+        ORDER BY season
+        """,
+    ) == [
+        {
+            "season": "2026-27",
+            "team_id": "tem_arsenal",
+            "team_name": "Arsenal",
+            "team_short_name": "ARS",
+        },
+        {
+            "season": "2027-28",
+            "team_id": "tem_manutd",
+            "team_name": "Man Utd",
+            "team_short_name": "MUN",
+        },
+    ]
+    assert fetch_all_dicts(
+        test_settings,
+        """
+        SELECT season, team_id, team_name, team_short_name
+        FROM gold_player_stats
+        WHERE player_id = 'p_transfer'
+        ORDER BY season
+        """,
+    ) == [
+        {
+            "season": "2026-27",
+            "team_id": "tem_arsenal",
+            "team_name": "Arsenal",
+            "team_short_name": "ARS",
+        },
+        {
+            "season": "2027-28",
+            "team_id": "tem_manutd",
+            "team_name": "Man Utd",
+            "team_short_name": "MUN",
+        },
+    ]

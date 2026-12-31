@@ -83,22 +83,23 @@ def _seed_database(settings) -> None:
         cursor.executemany(
             """
             INSERT INTO player_stats (
-                player_id, competition_season_id, team_id, season,
-                appearances, starts, minutes, goals, assists
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                player_id, competition_season_id, team_id, team_name,
+                team_short_name, season, appearances, starts, minutes,
+                goals, assists
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [
                 (
-                    "p_saka", SEASON_2026, "tem_arsenal", "2026-27",
-                    18, 18, 1600, 10, 5,
+                    "p_saka", SEASON_2026, "tem_arsenal", "Arsenal", "ARS",
+                    "2026-27", 18, 18, 1600, 10, 5,
                 ),
                 (
-                    "p_odegaard", SEASON_2026, "tem_arsenal", "2026-27",
-                    17, 16, 1450, 4, 8,
+                    "p_odegaard", SEASON_2026, "tem_arsenal", "Arsenal", "ARS",
+                    "2026-27", 17, 16, 1450, 4, 8,
                 ),
                 (
-                    "p_bruno", SEASON_2026, "tem_manutd", "2026-27",
-                    18, 18, 1620, 6, 3,
+                    "p_bruno", SEASON_2026, "tem_manutd", "Man Utd", "MUN",
+                    "2026-27", 18, 18, 1620, 6, 3,
                 ),
             ],
         )
@@ -302,6 +303,58 @@ def test_players_endpoint_validates_sort_and_pagination(api_client):
     for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
         response = api_client.get("/api/players", params=params)
         assert response.status_code == 422
+
+
+def test_historical_player_rows_keep_their_season_team(api_client, test_settings):
+    with db_transaction(test_settings) as (_, cursor):
+        cursor.execute(
+            """
+            INSERT INTO players (
+                player_id, known_as, first_name, last_name, team_id,
+                team_name, team_short_name
+            ) VALUES ('p_transfer', 'Transferred Player', 'Transferred', 'Player',
+                      'tem_manutd', 'Man Utd', 'MUN')
+            """
+        )
+        cursor.executemany(
+            """
+            INSERT INTO player_stats (
+                player_id, competition_season_id, team_id, team_name,
+                team_short_name, season, appearances, starts, minutes,
+                goals, assists
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    "p_transfer", SEASON_2026, "tem_arsenal", "Arsenal", "ARS",
+                    "2026-27", 18, 18, 1500, 9, 4,
+                ),
+                (
+                    "p_transfer", SEASON_2027, "tem_manutd", "Man Utd", "MUN",
+                    "2027-28", 1, 1, 90, 1, 0,
+                ),
+            ],
+        )
+
+    response = api_client.get(
+        "/api/players", params={"search": "Transferred"}
+    )
+    assert response.status_code == 200
+    rows = response.json()["players"]
+    # Default sort is -goals, so the 2026-27 row (9 goals) comes first.
+    assert [
+        (row["season"], row["team_id"], row["team_name"], row["team_short_name"])
+        for row in rows
+    ] == [
+        ("2026-27", "tem_arsenal", "Arsenal", "ARS"),
+        ("2027-28", "tem_manutd", "Man Utd", "MUN"),
+    ]
+
+    latest = api_client.get("/api/players/p_transfer")
+    assert latest.status_code == 200
+    assert latest.json()["season"] == "2027-28"
+    assert latest.json()["team_id"] == "tem_manutd"
+    assert latest.json()["team_name"] == "Man Utd"
 
 
 def test_player_detail_endpoint_returns_player_or_404(api_client):

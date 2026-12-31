@@ -21,6 +21,7 @@ def test_migration_is_recorded_and_idempotent(test_settings):
     assert [(row["version"], row["name"]) for row in records] == [
         ("001_phase2_incremental", "001_phase2_incremental.sql"),
         ("002_phase3_data_quality", "002_phase3_data_quality.sql"),
+        ("003_player_season_team", "003_player_season_team.sql"),
     ]
 
     standings_columns = {
@@ -36,6 +37,22 @@ def test_migration_is_recorded_and_idempotent(test_settings):
         )
     }
     assert {"competition_season_id", "season"}.issubset(standings_columns)
+
+    player_stats_columns = {
+        row["COLUMN_NAME"]
+        for row in fetch_all_dicts(
+            test_settings,
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'player_stats'
+            """,
+            (test_settings.db_name,),
+        )
+    }
+    assert {"team_id", "team_name", "team_short_name"}.issubset(
+        player_stats_columns
+    )
 
     primary_key_columns = fetch_all_dicts(
         test_settings,
@@ -131,6 +148,22 @@ def test_migration_is_recorded_and_idempotent(test_settings):
     ]
     assert gold_columns[:3] == ["team_id", "competition_season_id", "season"]
 
+    player_view_columns = {
+        row["COLUMN_NAME"]
+        for row in fetch_all_dicts(
+            test_settings,
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'gold_player_stats'
+            """,
+            (test_settings.db_name,),
+        )
+    }
+    assert {"team_id", "team_name", "team_short_name"}.issubset(
+        player_view_columns
+    )
+
 
 def test_migration_backfills_existing_standings_without_losing_rows(
     unmigrated_settings,
@@ -170,6 +203,39 @@ def test_migration_backfills_existing_standings_without_losing_rows(
     assert applied == [
         "001_phase2_incremental",
         "002_phase3_data_quality",
+        "003_player_season_team",
+    ]
+
+    player_team_rows = fetch_all_dicts(
+        unmigrated_settings,
+        """
+        SELECT team_id, team_name, team_short_name
+        FROM player_stats
+        WHERE player_id = 'ply_legacy'
+        """,
+    )
+    assert player_team_rows == [
+        {
+            "team_id": "tem_legacy",
+            "team_name": "Legacy FC",
+            "team_short_name": "LEG",
+        }
+    ]
+    view_player_rows = fetch_all_dicts(
+        unmigrated_settings,
+        """
+        SELECT season, team_id, team_name, team_short_name
+        FROM gold_player_stats
+        WHERE player_id = 'ply_legacy'
+        """,
+    )
+    assert view_player_rows == [
+        {
+            "season": "2025-26",
+            "team_id": "tem_legacy",
+            "team_name": "Legacy FC",
+            "team_short_name": "LEG",
+        }
     ]
 
     rows = fetch_all_dicts(
@@ -280,10 +346,13 @@ def test_rollback_script_restores_phase1_schema(test_settings):
         )
     }
     assert "etl_watermarks" not in tables
-    # Phase 3 migration remains recorded because only 001 was rolled back.
+    # Later migrations remain recorded because only 001 was rolled back.
     assert fetch_all_dicts(
-        test_settings, "SELECT version FROM schema_migrations"
-    ) == [{"version": "002_phase3_data_quality"}]
+        test_settings, "SELECT version FROM schema_migrations ORDER BY version"
+    ) == [
+        {"version": "002_phase3_data_quality"},
+        {"version": "003_player_season_team"},
+    ]
 
 
 def test_phase3_rollback_removes_logging_tables(test_settings):
@@ -323,5 +392,66 @@ def test_phase3_rollback_removes_logging_tables(test_settings):
     assert "data_quality_logs" not in tables
     assert "etl_watermarks" in tables
     assert fetch_all_dicts(
-        test_settings, "SELECT version FROM schema_migrations"
-    ) == [{"version": "001_phase2_incremental"}]
+        test_settings, "SELECT version FROM schema_migrations ORDER BY version"
+    ) == [
+        {"version": "001_phase2_incremental"},
+        {"version": "003_player_season_team"},
+    ]
+
+
+def test_phase6_rollback_removes_player_team_snapshot(test_settings):
+    rollback_path = (
+        Path(__file__).resolve().parents[1]
+        / "db"
+        / "migrations"
+        / "rollback"
+        / "003_player_season_team_down.sql"
+    )
+    statements = split_sql_statements(rollback_path.read_text(encoding="utf-8"))
+    connection = mysql.connector.connect(**test_settings.db_config())
+    cursor = connection.cursor()
+    try:
+        for statement in statements:
+            cursor.execute(statement)
+            if cursor.with_rows:
+                cursor.fetchall()
+        connection.commit()
+    finally:
+        cursor.close()
+        connection.close()
+
+    player_stats_columns = {
+        row["COLUMN_NAME"]
+        for row in fetch_all_dicts(
+            test_settings,
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'player_stats'
+            """,
+            (test_settings.db_name,),
+        )
+    }
+    assert "team_name" not in player_stats_columns
+    assert "team_short_name" not in player_stats_columns
+
+    view_columns = {
+        row["COLUMN_NAME"]
+        for row in fetch_all_dicts(
+            test_settings,
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'gold_player_stats'
+            """,
+            (test_settings.db_name,),
+        )
+    }
+    assert {"team_id", "team_name", "team_short_name"}.issubset(view_columns)
+
+    assert fetch_all_dicts(
+        test_settings, "SELECT version FROM schema_migrations ORDER BY version"
+    ) == [
+        {"version": "001_phase2_incremental"},
+        {"version": "002_phase3_data_quality"},
+    ]

@@ -186,7 +186,11 @@ migrations. Migration `001_phase2_incremental` adds `etl_watermarks`, makes
 standings season-aware (`competition_season_id`, `season`, composite primary
 key) and updates `gold_standings`; existing standings rows are backfilled before
 the new key is enforced. Migration `002_phase3_data_quality` adds
-`etl_run_logs` and `data_quality_logs`.
+`etl_run_logs` and `data_quality_logs`. Migration `003_player_season_team`
+adds `team_name` and `team_short_name` to `player_stats`, backfills existing
+rows from the matching standings/current data, and updates `gold_player_stats`
+to read the season team snapshot instead of the player's current dimension
+team.
 
 ### 6. Load data
 
@@ -538,8 +542,10 @@ Coverage includes:
 - extract and transform failures leaving the watermark untouched and logged
 - cursor pagination guards and retryable API errors
 - multi-season standings retention and idempotent player/stats loads
+- player transfers across seasons retaining the season-specific team in
+  `player_stats`, `gold_player_stats` and API responses
 - migration backfill, schema shape, idempotent reruns and rollback SQL for
-  phases 2 and 3
+  phases 2, 3 and 6
 - validation rules: critical rejects, accepted null scores for unfinished
   fixtures, warnings accepted with a log entry and all-rejected loads aborted
 - rejected records kept out of Silver/Gold, logged with raw payloads and
@@ -644,8 +650,8 @@ mysql -u root -p premier_league_analytics < db/queries/inspect_critical_failures
 |-------|-------|------------|
 | `standings` | One row per team per season | `team_id`, `competition_season_id` |
 | `fixtures` | One row per fixture | `fixture_id` |
-| `players` | One row per player | `player_id` |
-| `player_stats` | One row per player per season | `player_id`, `competition_season_id` |
+| `players` | One row per player (current team dimension) | `player_id` |
+| `player_stats` | One row per player per season, including that season's team snapshot | `player_id`, `competition_season_id` |
 | `etl_watermarks` | One row per pipeline | `pipeline_name` |
 | `etl_run_logs` | One row per pipeline run | `run_id` |
 | `data_quality_logs` | One row per validation issue per run | `id` |
@@ -655,7 +661,7 @@ Views add derived analytics:
 
 - `gold_standings`: season fields, win percentage, goals per match
 - `gold_fixtures`: match date/time, result
-- `gold_player_stats`: player + team join, goals + assists
+- `gold_player_stats`: player identity joined to each season's statistics and team snapshot (`player_stats.team_id`, `team_name`, `team_short_name`), plus goals + assists
 
 ### Migrations and rollback
 
@@ -683,8 +689,16 @@ validation logs):
 mysql -u root -p premier_league_analytics < db/migrations/rollback/002_phase3_data_quality_down.sql
 ```
 
-When rolling back both migrations, apply `002` first and then `001`. Generated
-rejected-record files in `data/rejected/` are not removed by the SQL rollback.
+Manual rollback of migration `003` (make a backup first; historical rows will
+again display the current team from `players`):
+
+```bash
+mysql -u root -p premier_league_analytics < db/migrations/rollback/003_player_season_team_down.sql
+```
+
+When rolling back multiple migrations, apply later migrations first (`003`,
+then `002`, then `001`). Generated rejected-record files in `data/rejected/`
+are not removed by the SQL rollback.
 
 ---
 

@@ -189,6 +189,8 @@ PLAYER_STATS = TableSpec(
         _c("player_id", "str"),
         _c("competition_season_id", "str"),
         _c("team_id", "str"),
+        _c("team_name", "str"),
+        _c("team_short_name", "str"),
         _c("season", "str"),
         _c("appearances", "int"),
         _c("starts", "int"),
@@ -225,7 +227,11 @@ PLAYER_BUNDLE = TableSpec(
     name="player_stats_clean",
     key_columns=("player_id", "competition_season_id"),
     columns=PLAYERS.columns
-    + tuple(c for c in PLAYER_STATS.columns if c.name not in ("player_id", "team_id")),
+    + tuple(
+        c
+        for c in PLAYER_STATS.columns
+        if c.name not in ("player_id", "team_id", "team_name", "team_short_name")
+    ),
 )
 
 PIPELINE_SPECS: dict[str, TableSpec] = {
